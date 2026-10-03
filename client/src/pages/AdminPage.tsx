@@ -32,7 +32,22 @@ import {
   MapPin,
   Mail,
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Search,
 } from 'lucide-react';
+import {
+  DEFAULT_GUEST_TABLE_FILTERS,
+  DEFAULT_GUEST_TABLE_SORT,
+  filterAndSortGuests,
+  hasActiveGuestFilters,
+  isDefaultGuestSort,
+  toggleGuestSort,
+  type GuestSortColumn,
+  type GuestTableFilters,
+  type GuestTableSort,
+} from '@/pages/admin/guestTable';
 
 type Tab = 'guests' | 'groups' | 'stats';
 
@@ -84,16 +99,41 @@ export function AdminPage() {
   const csvFileRef = useRef<HTMLInputElement>(null);
   const editGuestFormRef = useRef<HTMLDivElement>(null);
 
-  const sortedGuests = useMemo(() => {
-    const compare = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
-    return [...guests].sort((a, b) => {
-      const groupCmp = compare(a.groupName ?? '', b.groupName ?? '');
-      if (groupCmp !== 0) return groupCmp;
-      const firstCmp = compare(a.firstName, b.firstName);
-      if (firstCmp !== 0) return firstCmp;
-      return compare(a.lastName, b.lastName);
-    });
-  }, [guests]);
+  const [guestTableFilters, setGuestTableFilters] = useState<GuestTableFilters>(
+    DEFAULT_GUEST_TABLE_FILTERS,
+  );
+  const [guestTableSort, setGuestTableSort] = useState<GuestTableSort>(DEFAULT_GUEST_TABLE_SORT);
+
+  const displayedGuests = useMemo(
+    () => filterAndSortGuests(guests, guestTableFilters, guestTableSort),
+    [guests, guestTableFilters, guestTableSort],
+  );
+
+  const clearGuestTableControls = () => {
+    setGuestTableFilters(DEFAULT_GUEST_TABLE_FILTERS);
+    setGuestTableSort(DEFAULT_GUEST_TABLE_SORT);
+  };
+
+  const handleGuestSortHeader = (column: GuestSortColumn) => {
+    setGuestTableSort((prev) => toggleGuestSort(prev, column));
+  };
+
+  const guestSortIcon = (column: GuestSortColumn) => {
+    if (guestTableSort.column !== column) {
+      return <ArrowUpDown className="size-3.5 opacity-40" aria-hidden />;
+    }
+    return guestTableSort.direction === 'asc' ? (
+      <ArrowUp className="size-3.5" aria-hidden />
+    ) : (
+      <ArrowDown className="size-3.5" aria-hidden />
+    );
+  };
+
+  const sortableHeaderClass =
+    'text-left py-3 px-2 font-medium text-sand-dark select-none cursor-pointer hover:bg-sand-light/80 rounded-sm transition-colors';
+
+  const guestTableControlsActive =
+    hasActiveGuestFilters(guestTableFilters) || !isDefaultGuestSort(guestTableSort);
 
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
@@ -299,7 +339,7 @@ export function AdminPage() {
       'Mailing Address',
       'Has Booked',
     ];
-    const rows = sortedGuests.map((g) => [
+    const rows = displayedGuests.map((g) => [
       g.firstName,
       g.lastName,
       g.email ?? '',
@@ -405,12 +445,27 @@ export function AdminPage() {
   };
 
   const selectAllGuests = () => {
-    if (selectedGuestIds.size === guests.length) {
-      setSelectedGuestIds(new Set());
+    const visibleIds = displayedGuests.map((g) => g._id);
+    const allVisibleSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedGuestIds.has(id));
+    if (allVisibleSelected) {
+      setSelectedGuestIds((prev) => {
+        const next = new Set(prev);
+        for (const id of visibleIds) next.delete(id);
+        return next;
+      });
     } else {
-      setSelectedGuestIds(new Set(guests.map((g) => g._id)));
+      setSelectedGuestIds((prev) => {
+        const next = new Set(prev);
+        for (const id of visibleIds) next.add(id);
+        return next;
+      });
     }
   };
+
+  const allDisplayedGuestsSelected =
+    displayedGuests.length > 0 &&
+    displayedGuests.every((g) => selectedGuestIds.has(g._id));
 
   const handleSendRsvpReminder = async () => {
     const ids = Array.from(selectedGuestIds);
@@ -717,11 +772,11 @@ export function AdminPage() {
                 <label className="flex items-center gap-2 cursor-pointer text-sm">
                   <input
                     type="checkbox"
-                    checked={selectedGuestIds.size === guests.length && guests.length > 0}
+                    checked={allDisplayedGuestsSelected}
                     onChange={selectAllGuests}
                     className="rounded border-2 border-sand-driftwood"
                   />
-                  <span className="text-sand-dark">Select all</span>
+                  <span className="text-sand-dark">Select all shown</span>
                 </label>
                 <span className="text-sand-dark text-sm">{selectedGuestIds.size} selected</span>
                 <Button
@@ -1126,8 +1181,104 @@ export function AdminPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Guest list</CardTitle>
+                <CardDescription>
+                  Showing {displayedGuests.length} of {guests.length} guest
+                  {guests.length === 1 ? '' : 's'}
+                </CardDescription>
               </CardHeader>
               <CardContent>
+                <div className="flex flex-col gap-4 mb-4">
+                  <div className="relative max-w-md">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-sand-dark pointer-events-none" />
+                    <Input
+                      type="search"
+                      placeholder="Search name, email, group, dietary, song, +1…"
+                      value={guestTableFilters.search}
+                      onChange={(e) =>
+                        setGuestTableFilters((f) => ({ ...f, search: e.target.value }))
+                      }
+                      className="pl-9"
+                      aria-label="Search guests"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="min-w-[8rem]">
+                      <Label className="text-xs text-sand-dark">RSVP status</Label>
+                      <select
+                        className="mt-1 w-full border border-sand-driftwood/50 rounded-md px-3 py-2 bg-sand-light text-sm text-ocean-deep"
+                        value={guestTableFilters.rsvpStatus}
+                        onChange={(e) =>
+                          setGuestTableFilters((f) => ({
+                            ...f,
+                            rsvpStatus: e.target.value as GuestTableFilters['rsvpStatus'],
+                          }))
+                        }
+                      >
+                        <option value="all">All</option>
+                        <option value="pending">Pending</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="maybe">Maybe</option>
+                        <option value="declined">Declined</option>
+                      </select>
+                    </div>
+                    <div className="min-w-[10rem]">
+                      <Label className="text-xs text-sand-dark">Group</Label>
+                      <select
+                        className="mt-1 w-full border border-sand-driftwood/50 rounded-md px-3 py-2 bg-sand-light text-sm text-ocean-deep"
+                        value={guestTableFilters.groupId}
+                        onChange={(e) =>
+                          setGuestTableFilters((f) => ({ ...f, groupId: e.target.value }))
+                        }
+                      >
+                        <option value="">All groups</option>
+                        {groups.map((gr) => (
+                          <option key={gr._id} value={gr._id}>
+                            {gr.name || `Group (${gr.guestCount ?? 0} guests)`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="min-w-[8rem]">
+                      <Label className="text-xs text-sand-dark">Hotel booked</Label>
+                      <select
+                        className="mt-1 w-full border border-sand-driftwood/50 rounded-md px-3 py-2 bg-sand-light text-sm text-ocean-deep"
+                        value={guestTableFilters.booked}
+                        onChange={(e) =>
+                          setGuestTableFilters((f) => ({
+                            ...f,
+                            booked: e.target.value as GuestTableFilters['booked'],
+                          }))
+                        }
+                      >
+                        <option value="all">All</option>
+                        <option value="booked">Booked</option>
+                        <option value="not_booked">Not booked</option>
+                      </select>
+                    </div>
+                    <div className="min-w-[8rem]">
+                      <Label className="text-xs text-sand-dark">Plus one</Label>
+                      <select
+                        className="mt-1 w-full border border-sand-driftwood/50 rounded-md px-3 py-2 bg-sand-light text-sm text-ocean-deep"
+                        value={guestTableFilters.plusOne}
+                        onChange={(e) =>
+                          setGuestTableFilters((f) => ({
+                            ...f,
+                            plusOne: e.target.value as GuestTableFilters['plusOne'],
+                          }))
+                        }
+                      >
+                        <option value="all">All</option>
+                        <option value="allowed">Allowed</option>
+                        <option value="not_allowed">Not allowed</option>
+                      </select>
+                    </div>
+                    {guestTableControlsActive && (
+                      <Button variant="outline" size="sm" onClick={clearGuestTableControls}>
+                        Clear filters & sort
+                      </Button>
+                    )}
+                  </div>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
@@ -1135,26 +1286,83 @@ export function AdminPage() {
                         <th className="text-left py-3 px-2 font-medium text-sand-dark w-10">
                           <input
                             type="checkbox"
-                            checked={guests.length > 0 && selectedGuestIds.size === guests.length}
+                            checked={allDisplayedGuestsSelected}
                             onChange={selectAllGuests}
                             className="rounded border-2 border-sand-driftwood"
+                            aria-label="Select all shown guests"
                           />
                         </th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Name</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Email</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Group</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Status</th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('name')}
+                          >
+                            Name {guestSortIcon('name')}
+                          </button>
+                        </th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('email')}
+                          >
+                            Email {guestSortIcon('email')}
+                          </button>
+                        </th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('group')}
+                          >
+                            Group {guestSortIcon('group')}
+                          </button>
+                        </th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('status')}
+                          >
+                            Status {guestSortIcon('status')}
+                          </button>
+                        </th>
                         <th className="text-left py-3 px-2 font-medium text-sand-dark">Events</th>
                         <th className="text-left py-3 px-2 font-medium text-sand-dark max-w-40">Dietary</th>
                         <th className="text-left py-3 px-2 font-medium text-sand-dark max-w-40">Song</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Booked</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">RSVP rem.</th>
-                        <th className="text-left py-3 px-2 font-medium text-sand-dark">Travel rem.</th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('booked')}
+                          >
+                            Booked {guestSortIcon('booked')}
+                          </button>
+                        </th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('rsvpReminder')}
+                          >
+                            RSVP rem. {guestSortIcon('rsvpReminder')}
+                          </button>
+                        </th>
+                        <th className={sortableHeaderClass}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1"
+                            onClick={() => handleGuestSortHeader('travelReminder')}
+                          >
+                            Travel rem. {guestSortIcon('travelReminder')}
+                          </button>
+                        </th>
                         <th className="text-left py-3 px-2 font-medium text-sand-dark">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {sortedGuests.map((guest) => (
+                      {displayedGuests.map((guest) => (
                         <tr
                           key={guest._id}
                           className="border-b border-sand-driftwood/10 hover:bg-sand-light/50"
@@ -1243,8 +1451,15 @@ export function AdminPage() {
                       ))}
                       {guests.length === 0 && (
                         <tr>
-                          <td colSpan={10} className="py-8 text-center text-sand-dark">
+                          <td colSpan={12} className="py-8 text-center text-sand-dark">
                             No guests. Create a group first, then add guests.
+                          </td>
+                        </tr>
+                      )}
+                      {guests.length > 0 && displayedGuests.length === 0 && (
+                        <tr>
+                          <td colSpan={12} className="py-8 text-center text-sand-dark">
+                            No guests match these filters.
                           </td>
                         </tr>
                       )}
