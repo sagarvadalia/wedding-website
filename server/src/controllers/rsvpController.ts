@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Guest, { type EventType } from '../models/Guest.js';
 import Group from '../models/Group.js';
-import { getRsvpByDate, isRsvpOpen } from '../config.js';
+import { getRsvpByDate } from '../config.js';
 import { sendRsvpConfirmation } from '../services/emailService.js';
 import { loggers, enrichWideEvent } from '../utils/logger.js';
 
@@ -141,7 +141,7 @@ export const lookupByName = async (req: Request, res: Response): Promise<void> =
 
     res.json({
       groups: result,
-      rsvpOpen: isRsvpOpen(),
+      rsvpOpen: true,
       rsvpByDate: rsvpBy ? rsvpBy.toISOString().slice(0, 10) : null
     });
   } catch (error) {
@@ -196,13 +196,13 @@ function escapeRegex(s: string): string {
 
 /**
  * GET /api/rsvp/status
- * Returns whether RSVP is open and the deadline date.
+ * RSVP stays open. rsvpByDate is the optional reference date from RSVP_BY_DATE.
  */
 export const getRsvpStatus = (_req: Request, res: Response): void => {
   try {
     const rsvpBy = getRsvpByDate();
     res.json({
-      rsvpOpen: isRsvpOpen(),
+      rsvpOpen: true,
       rsvpByDate: rsvpBy ? rsvpBy.toISOString().slice(0, 10) : null
     });
   } catch (error) {
@@ -236,15 +236,10 @@ interface GuestUpdatePayload {
 /**
  * POST /api/rsvp
  * Body: { groupId, guests: [{ guestId, attending, events?, dietaryRestrictions?, plusOne?, songRequest?, mailingAddress? }] }
- * Same for submit and edit. Rejects if rsvpOpen is false.
+ * Same for submit and edit. Accepted before and after RSVP_BY_DATE.
  */
 export const submitRsvp = async (req: Request, res: Response): Promise<void> => {
   try {
-    if (!isRsvpOpen()) {
-      res.status(403).json({ error: 'RSVP has closed' });
-      return;
-    }
-
     const { groupId, guests: guestsPayload } = req.body as {
       groupId?: string;
       guests?: GuestUpdatePayload[];

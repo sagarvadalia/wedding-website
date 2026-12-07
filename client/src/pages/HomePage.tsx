@@ -23,6 +23,20 @@ function formatRsvpByDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+/** True when the RSVP-by date is still today or in the future. */
+function isRsvpByDateUpcoming(iso: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  const by = new Date(year, month - 1, day);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today.getTime() <= by.getTime();
+}
+
 export function HomePage() {
   const [isOpen, setIsOpen] = useState(false);
   const [rsvpByDate, setRsvpByDate] = useState<string | null>(null);
@@ -73,7 +87,7 @@ export function HomePage() {
         >
           <WeddingCountdown variant="heroOverlay" className="drop-shadow-md" />
         </motion.div>
-        {rsvpByDate && (
+        {rsvpByDate && isRsvpByDateUpcoming(rsvpByDate) && (
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

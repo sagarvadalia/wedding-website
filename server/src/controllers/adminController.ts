@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Guest from '../models/Guest.js';
 import Group from '../models/Group.js';
-import { getRsvpByDate, isRsvpOpen } from '../config.js';
+import { getRsvpByDate } from '../config.js';
 import { sendRsvpReminder, sendTravelReminder } from '../services/emailService.js';
 import { loggers, enrichWideEvent } from '../utils/logger.js';
 
@@ -356,7 +356,7 @@ export const getStats = async (_req: Request, res: Response): Promise<void> => {
       declined,
       pending,
       responseRate,
-      rsvpOpen: isRsvpOpen(),
+      rsvpOpen: true,
       rsvpByDate: rsvpBy ? rsvpBy.toISOString().slice(0, 10) : null,
       eventCounts,
       groupsWithResponse,
