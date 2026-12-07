@@ -27,7 +27,6 @@ function getApiErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { error?: string } | undefined;
     if (data?.error) return data.error;
-    if (err.response?.status === 403) return 'The RSVP deadline has passed.';
     if (err.response?.status === 404) return 'No invitation found. Please check your name and try again.';
   }
   return 'Something went wrong. Please try again.';
@@ -281,8 +280,6 @@ export function RsvpPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [lookupGroups, setLookupGroups] = useState<LookupGroupDto[]>([]);
-  const [rsvpOpen, setRsvpOpen] = useState(true);
-  const [rsvpByDate, setRsvpByDate] = useState<string | null>(null);
   const [guestFormState, setGuestFormState] = useState<GuestFormState[]>([]);
   const [confirmationEmail, setConfirmationEmail] = useState('');
 
@@ -294,18 +291,6 @@ export function RsvpPage() {
       setGuestFormState(group.guests.map(guestToFormState));
     }
   }, [group, step]);
-
-  useEffect(() => {
-    if (step === 'form') {
-      rsvpApi
-        .status()
-        .then((s) => {
-          setRsvpOpen(s.rsvpOpen);
-          setRsvpByDate(s.rsvpByDate);
-        })
-        .catch(() => undefined);
-    }
-  }, [step]);
 
   const handleLookup = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -320,8 +305,6 @@ export function RsvpPage() {
     Analytics.rsvp.lookupStarted(f, l);
     try {
       const res = await rsvpApi.lookup(f, l);
-      setRsvpOpen(res.rsvpOpen);
-      setRsvpByDate(res.rsvpByDate);
       if (res.groups.length === 0) {
         Analytics.rsvp.lookupNotFound();
         setError('No invitation found for that name. Please check spelling or contact us for help.');
@@ -647,42 +630,7 @@ export function RsvpPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
               >
-                {!rsvpOpen ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-2xl">RSVP has closed</CardTitle>
-                      <CardDescription>
-                        {rsvpByDate ? `The RSVP deadline was ${rsvpByDate}.` : ''} Here is your current response.
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      {group.guests.map((g) => (
-                        <div key={g._id} className="p-4 border border-sand-driftwood/20 rounded-lg">
-                          <p className="font-medium text-ocean-deep">
-                            {g.firstName} {g.lastName}
-                          </p>
-                          <p className="text-sm text-sand-dark capitalize">{g.rsvpStatus}</p>
-                          {g.events?.length > 0 && (
-                            <p className="text-sm text-sand-dark">Events: {g.events.join(', ')}</p>
-                          )}
-                          {g.dietaryRestrictions?.trim() && (
-                            <p className="text-sm text-sand-dark">Dietary: {g.dietaryRestrictions}</p>
-                          )}
-                          {g.plusOne?.name && (
-                            <p className="text-sm text-sand-dark">Plus one: {g.plusOne.name}</p>
-                          )}
-                          {g.mailingAddress && (g.mailingAddress.addressLine1 || g.mailingAddress.city) && (
-                            <p className="text-sm text-sand-dark">
-                              Address: {[g.mailingAddress.addressLine1, g.mailingAddress.addressLine2, g.mailingAddress.city, g.mailingAddress.stateOrProvince, g.mailingAddress.postalCode, g.mailingAddress.country].filter(Boolean).join(', ')}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                      <Button variant="outline" onClick={startOver}>Look up another name</Button>
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <Card>
+                <Card>
                     <CardHeader>
                       <CardTitle className="text-2xl">
                         {group.name || `${guestFormState.map((s) => s.firstName).filter(Boolean).join(' & ')}'s party`}
@@ -1063,8 +1011,7 @@ export function RsvpPage() {
                         </Button>
                       </div>
                     </CardContent>
-                  </Card>
-                )}
+                </Card>
               </motion.div>
             )}
 
