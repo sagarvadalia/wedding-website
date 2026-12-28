@@ -36,9 +36,10 @@ const travelInfo = [
     title: 'Accommodations',
     content: [
       'Dreams Playa Mujeres Golf & Spa Resort',
-      'All guests MUST book through our wedding block',
+      'All guests must book through our wedding block to attend wedding events',
       'All-inclusive resort with 10+ dining options',
       'Book via Indian Destination Wedding (link above)',
+      'Travel insurance is also available through Indian Destination Wedding',
     ],
   },
   {
@@ -46,7 +47,7 @@ const travelInfo = [
     title: 'Transportation',
     content: [
       'Resort is 35-45 minutes from the airport',
-      'We will arrange group transportation to and from the airport.',
+      'Airport transfers to and from the resort are handled by Indian Destination Wedding — please arrange yours through them when you book',
       'Taxis and rental cars also available',
     ],
   },
@@ -54,8 +55,8 @@ const travelInfo = [
     icon: <FileText className="w-6 h-6" />,
     title: 'Travel Documents',
     content: [
-      'Valid passport required for US citizens',
-      'Passport must be valid for 6+ months past travel date',
+      'Valid passport book required for US citizens flying to Mexico',
+      'Mexico does not require 6 months of passport validity — your passport must be valid for your whole stay (airport e-gates may require 180+ days)',
       'No visa required for US citizens (stays under 180 days)',
       'Check requirements for non-US passport holders',
     ],
@@ -64,7 +65,7 @@ const travelInfo = [
 
 const packingList = [
   { category: 'Essentials', items: ['Passport', 'Travel insurance docs', 'Medications', 'Phone charger'] },
-  { category: 'Wedding Events', items: ['Indian formal wear', 'Evening formal wear', 'Comfortable shoes', 'Accessories'] },
+  { category: 'Wedding Events', items: ['Resort casual for Welcome Dinner', 'Yellow / white outfit for Haldi (may get stained)', 'Colorful outfit for Mehndi & Sangeet', 'Indian formal wear', 'Evening formal wear', 'Comfortable shoes for dancing', 'Accessories'] },
   { category: 'Beach & Resort', items: ['Swimsuit', 'Sunscreen (reef-safe)', 'Sunglasses', 'Hat'] },
   { category: 'Just in Case', items: ['Light jacket', 'Rain poncho', 'Hand sanitizer', 'Snacks'] },
 ];
@@ -174,14 +175,9 @@ export function TravelPage() {
               <p className="text-sand-pearl/60 text-sm mt-4">
                 <strong className="text-gold">Important:</strong> All guests must book accommodations through Indian Destination Wedding to attend wedding events.
               </p>
-              <div className="mt-3 text-sand-pearl/60 text-sm">
-                <strong className="text-gold">Key dates:</strong>
-                <ul className="mt-1 space-y-0.5 list-none">
-                  <li>RSVP date — 10/01/2026</li>
-                  <li>Room block deadline — 10/21/2026</li>
-                  <li>Final payment date — 12/07/2026</li>
-                </ul>
-              </div>
+              <p className="text-sand-pearl/60 text-sm mt-3">
+                Indian Destination Wedding also handles airport transfers and travel insurance — please arrange both through them.
+              </p>
             </div>
             
             <CardContent className="p-6">
@@ -262,8 +258,8 @@ export function TravelPage() {
                 </div>
               </div>
               <p className="text-sand-dark text-sm">
-                April is one of the best months to visit Cancun! Expect warm, sunny days 
-                with low humidity and minimal rain. Perfect beach weather!
+                April is one of the best months to visit Cancun! Expect warm, sunny days
+                with a chance of brief showers. Perfect beach weather!
               </p>
             </CardContent>
           </Card>
@@ -278,7 +274,7 @@ export function TravelPage() {
             <CardContent>
               <ul className="space-y-2 text-sand-dark">
                 <li>• Currency: Mexican Peso (MXN), USD widely accepted</li>
-                <li>• Tipping: 15-20% at restaurants, $1-5 for services</li>
+                <li>• Tipping: the resort is all-inclusive, but small bills are appreciated for great service</li>
                 <li>• ATMs available at airport and resort</li>
                 <li>• Credit cards accepted almost everywhere</li>
               </ul>

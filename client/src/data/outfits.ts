@@ -64,7 +64,7 @@ export const eventOutfitGuides: EventOutfitGuide[] = [
       tips: [
         'Linen shirt or lightweight button-down with chinos or linen pants',
         'Light fabrics — cotton or linen',
-        'Boat shoes, loafers, or clean sneakers (sand-friendly)',
+        'Sandals or loafers you can walk on sand in',
         'Ocean and tropical colors welcome',
       ],
     },
@@ -97,7 +97,7 @@ export const eventOutfitGuides: EventOutfitGuide[] = [
   },
   {
     eventId: 'mehndi',
-    name: 'Mehndi Ceremony',
+    name: 'Mehndi & Sangeet',
     dressCode: 'Colorful Indian Attire',
     accent: 'from-coral to-gold',
     her: {
