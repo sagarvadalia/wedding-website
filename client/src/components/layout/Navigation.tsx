@@ -154,9 +154,7 @@ export function Navigation() {
           <div className="flex items-center justify-between h-16">
             {/* Left: Logo */}
             <Link to="/" className="flex items-center gap-2 group shrink-0">
-              <div className="w-10 h-10 rounded-full border-2 border-gold flex items-center justify-center">
-                <span className="text-gold font-heading text-sm">S&G</span>
-              </div>
+              <img src="/images/sg-icon-white.svg" alt="SaGa by the Sea" className="h-9 w-auto" />
               <span className="text-sand-pearl font-heading text-lg hidden lg:block group-hover:text-gold transition-colors">
                 Sagar & Grace
               </span>
@@ -210,9 +208,7 @@ export function Navigation() {
         <div className="bg-ocean-deep/95 backdrop-blur-sm shadow-lg">
           <div className="flex items-center justify-between h-14 px-4">
             <Link to="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full border-2 border-gold flex items-center justify-center">
-                <span className="text-gold font-heading text-xs">S&G</span>
-              </div>
+              <img src="/images/sg-icon-white.svg" alt="SaGa by the Sea" className="h-7 w-auto" />
               <span className="text-sand-pearl font-heading">Sagar & Grace</span>
             </Link>
 

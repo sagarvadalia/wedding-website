@@ -1,5 +1,3 @@
-import { Heart } from 'lucide-react';
-
 export function Footer() {
   return (
     <footer className="relative bg-ocean-deep text-sand-pearl">
@@ -19,17 +17,12 @@ export function Footer() {
 
       <div className="relative pt-16 px-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="max-w-4xl mx-auto text-center">
-          {/* SaGa by the Sea branding */}
-          <p className="font-accent text-lg text-gold tracking-wider mb-4">
-            SaGa by the Sea
-          </p>
-
-          {/* Names with heart */}
-          <div className="flex items-center justify-center gap-4 mb-6">
-            <span className="font-heading text-2xl md:text-3xl">Sagar</span>
-            <Heart className="w-6 h-6 text-coral fill-coral" />
-            <span className="font-heading text-2xl md:text-3xl">Grace</span>
-          </div>
+          {/* SaGa by the Sea logo */}
+          <img
+            src="/images/saga-by-the-sea-white.svg"
+            alt="SaGa by the Sea — Sagar Vadalia & Grace Capati, Cancun, April 2-5, 2027"
+            className="w-64 md:w-80 mx-auto mb-6"
+          />
 
           {/* Date */}
           <p className="text-lg text-sand-pearl/80 mb-2">

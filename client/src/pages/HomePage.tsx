@@ -107,6 +107,15 @@ export function HomePage() {
         )}
       </HeroSection>
 
+      {/* ── SaGa by the Sea brand strip ── */}
+      <section className="bg-sand-pearl py-12 px-4 flex justify-center">
+        <img
+          src="/images/saga-by-the-sea.svg"
+          alt="SaGa by the Sea — Sagar Vadalia & Grace Capati, Cancun, April 2-5, 2027"
+          className="w-72 md:w-96"
+        />
+      </section>
+
       {/* ── Section 2: Passport ── */}
       <div id={PASSPORT_SECTION_ID} className="relative min-h-screen overflow-hidden">
         <OceanBackground variant="surface" />
