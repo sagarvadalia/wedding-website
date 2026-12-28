@@ -15,7 +15,6 @@ import { PhotosPage } from '@/pages/PhotosPage';
 import { RsvpPage } from '@/pages/RsvpPage';
 import { FaqPage } from '@/pages/FaqPage';
 import { AdminPage } from '@/pages/AdminPage';
-import { CastPage } from '@/pages/CastPage';
 import { RegistryPage } from '@/pages/RegistryPage';
 import { GuestbookPage } from '@/pages/GuestbookPage';
 import { WhatToWearPage } from '@/pages/WhatToWearPage';
@@ -30,7 +29,6 @@ function AnimatedPages() {
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<PageTransition><HomePage /></PageTransition>} />
         <Route path="/our-story" element={<PageTransition><OurStoryPage /></PageTransition>} />
-        <Route path="/the-cast" element={<PageTransition><CastPage /></PageTransition>} />
         <Route path="/events" element={<PageTransition><EventsPage /></PageTransition>} />
         <Route path="/travel" element={<PageTransition><TravelPage /></PageTransition>} />
         <Route path="/things-to-do" element={<PageTransition><ThingsToDoPage /></PageTransition>} />

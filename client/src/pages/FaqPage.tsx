@@ -17,7 +17,7 @@ const faqs: FAQ[] = [
   {
     category: 'travel',
     question: 'Do I need a passport to travel to Mexico?',
-    answer: 'Yes! All US citizens need a valid passport to enter Mexico. Make sure your passport is valid for at least 6 months beyond your travel dates. If you don\'t have a passport, we recommend applying as soon as possible as processing can take several weeks.',
+    answer: 'Yes! All US citizens need a valid passport book to fly to Mexico. Mexico does not require 6 months of passport validity — your passport must be valid for your whole stay, though airport e-gates may require 180+ days. If you don\'t have a passport, we recommend applying as soon as possible as processing can take several weeks.',
   },
   {
     category: 'travel',
@@ -32,12 +32,17 @@ const faqs: FAQ[] = [
   {
     category: 'travel',
     question: 'How do I get from the airport to the resort?',
-    answer: 'We will be arranging transportation from the airport to the resort for our guests. We will provide more details closer to the wedding date.',
+    answer: 'Airport transfers to and from the resort are handled by Indian Destination Wedding, our travel agency. Please arrange your transfers through them when you book your room at https://www.indiandestinationwedding.com/grace-sagar/.',
   },
   {
     category: 'accommodation',
     question: 'Is there a room block for wedding guests?',
     answer: 'Yes! We have reserved a block of rooms at Dreams Playa Mujeres for our guests. You can book here at https://www.indiandestinationwedding.com/grace-sagar/. We recommend booking early as rooms are limited.',
+  },
+  {
+    category: 'travel',
+    question: 'Should I get travel insurance?',
+    answer: 'We recommend it. Travel insurance is available through Indian Destination Wedding, our travel agency — please ask them about coverage when you book your room.',
   },
   {
     category: 'accommodation',
@@ -47,7 +52,7 @@ const faqs: FAQ[] = [
   {
     category: 'accommodation',
     question: 'Can I bring my children?',
-    answer: 'Dreams Playa Mujeres is a family-friendly resort with activities for all ages, including a kids\' club and water park.',
+    answer: 'Yes — kids are welcome at our wedding events! Dreams Playa Mujeres is also a family-friendly resort with activities for all ages, including a kids\' club and water park.',
   },
   {
     category: 'events',
@@ -67,7 +72,7 @@ const faqs: FAQ[] = [
   {
     category: 'events',
     question: 'Can I attend just some of the events?',
-    answer: 'Unfortunately, our room block is only available for 3 night minimums. Please reach out to us directly for a shorter stay.',
+    answer: 'Yes — you are welcome to attend whichever events you like. Please note our room block requires a minimum stay of 3 nights.',
   },
   {
     category: 'events',
@@ -76,8 +81,8 @@ const faqs: FAQ[] = [
   },
   {
     category: 'events',
-    question: 'What is a Mehndi ceremony?',
-    answer: 'Mehndi is a pre-wedding ritual where beautiful henna designs are applied to the bride\'s hands and feet. It\'s a fun, celebratory event with music, food, and dancing. Guests are welcome to get henna designs too!',
+    question: 'What is a Mehndi & Sangeet?',
+    answer: 'Mehndi is a pre-wedding ritual where beautiful henna designs are applied to the bride\'s hands and feet, and guests are welcome to get henna designs too. We are combining it with our Sangeet — a celebratory evening of music, performances, garba dancing, and dinner.',
   },
   {
     category: 'general',

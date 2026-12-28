@@ -19,8 +19,10 @@ export function Footer() {
 
       <div className="relative pt-16 px-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="max-w-4xl mx-auto text-center">
-          {/* Tagline */}
-          
+          {/* SaGa by the Sea branding */}
+          <p className="font-accent text-lg text-gold tracking-wider mb-4">
+            SaGa by the Sea
+          </p>
 
           {/* Names with heart */}
           <div className="flex items-center justify-center gap-4 mb-6">
@@ -41,9 +43,9 @@ export function Footer() {
           <div className="h-px w-32 mx-auto mb-8 gold-divider" />
 
           {/* Hashtag */}
-          {/* <p className="text-gold font-medium mb-4">
-            #SagarAndGrace2027
-          </p> */}
+          <p className="text-gold font-medium mb-4">
+            #SaGaByTheSea
+          </p>
 
           {/* Registry & Guestbook links */}
           <p className="text-sand-pearl/50 text-xs mb-6 max-w-sm mx-auto">

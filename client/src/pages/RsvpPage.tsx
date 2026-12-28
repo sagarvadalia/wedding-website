@@ -62,7 +62,7 @@ const eventOptions: {
 }[] = [
   { id: 'welcome', name: 'Welcome Dinner', dayOfWeek: 'Friday', date: 'April 2, 2027', time: '6:00 PM - 10:00 PM' },
   { id: 'haldi', name: 'Haldi Ceremony', dayOfWeek: 'Saturday', date: 'April 3, 2027', time: '11:00 AM - 1:00 PM' },
-  { id: 'mehndi', name: 'Mehndi Ceremony', dayOfWeek: 'Saturday', date: 'April 3, 2027', time: '6:00 PM - 10:00 PM' },
+  { id: 'mehndi', name: 'Mehndi & Sangeet', dayOfWeek: 'Saturday', date: 'April 3, 2027', time: '6:00 PM - 10:00 PM' },
   { id: 'baraat', name: 'Baraat Procession', dayOfWeek: 'Sunday', date: 'April 4, 2027', time: '9:00 AM - 10:00 AM' },
   { id: 'wedding', name: 'Wedding Ceremony', dayOfWeek: 'Sunday', date: 'April 4, 2027', time: '11:00 AM - 1:00 PM' },
   { id: 'cocktail', name: 'Cocktail Hour', dayOfWeek: 'Sunday', date: 'April 4, 2027', time: '6:00 PM - 7:00 PM' },

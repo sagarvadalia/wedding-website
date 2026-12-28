@@ -124,12 +124,13 @@ wedding-website/
 
 ## Wedding Events
 
-- **Welcome Party** - Thursday, April 2, 2027
-- **Mehndi Ceremony** - Saturday, April 5, 2027
-- **Baraat Procession** - Sunday, April 6, 2027
-- **Wedding Ceremony** - Sunday, April 6, 2027
-- **Reception Dinner** - Sunday, April 6, 2027
-- **After Party** - Sunday, April 6, 2027
+- **Welcome Dinner** - Friday, April 2, 2027
+- **Haldi Ceremony** - Saturday, April 3, 2027
+- **Mehndi & Sangeet** - Saturday, April 3, 2027
+- **Baraat Procession** - Sunday, April 4, 2027
+- **Wedding Ceremony** - Sunday, April 4, 2027
+- **Cocktail Hour** - Sunday, April 4, 2027
+- **Reception Dinner** - Sunday, April 4, 2027
 
 ## Admin Access
 

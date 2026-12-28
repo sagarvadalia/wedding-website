@@ -136,12 +136,12 @@ const events: WeddingEvent[] = [
   },
   {
     id: 'mehndi',
-    name: 'Mehndi Ceremony',
+    name: 'Mehndi & Sangeet',
     date: 'Saturday, April 3, 2027',
     time: '6:00 PM - 10:00 PM',
     location: 'Central Garden',
     dressCode: 'Colorful Indian Attire',
-    description: 'Experience the beautiful tradition of Mehndi, where intricate henna designs are applied to the bride\'s hands and feet. Enjoy music, dancing, gharba, and dinner.',
+    description: 'Experience the beautiful tradition of Mehndi, where intricate henna designs are applied to the bride\'s hands and feet, combined with our Sangeet celebration. Enjoy music, dancing, garba, performances, and dinner.',
     stampTheme: 'henna',
   },
   {
@@ -214,7 +214,7 @@ export function EventsPage() {
     <PassportPage pageNumber={3}>
       <PageHeader
         title="Wedding Events"
-        subtitle="Your official itinerary for our celebration"
+        subtitle="Your itinerary for our celebration — final times and locations will be confirmed closer to the wedding"
       />
 
       <Section>
@@ -351,11 +351,12 @@ export function EventsPage() {
             At a Glance
           </h2>
           
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
               { day: 'Friday', date: 'April 2', events: ['Welcome Dinner'] },
-              { day: 'Saturday', date: 'April 3', events: ['Haldi', 'Mehndi'] },
+              { day: 'Saturday', date: 'April 3', events: ['Haldi', 'Mehndi & Sangeet'] },
               { day: 'Sunday', date: 'April 4', events: ['Baraat', 'Wedding', 'Cocktail Hour', 'Reception'] },
+              { day: 'Monday', date: 'April 5', events: ['No formal events planned — departure day'] },
             ].map((day, index) => (
               <motion.div
                 key={day.day}

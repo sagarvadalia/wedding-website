@@ -29,13 +29,13 @@ const resortActivities: Activity[] = [
   },
   {
     name: 'World-Class Spa',
-    description: 'Treat yourself to a massage, facial, or couples treatment at the Dreams Spa.',
+    description: 'Treat yourself to a massage, facial, or couples treatment at the Dreams Spa. Spa services are available for an additional charge and are not included in your stay.',
     icon: <Sparkles className="w-6 h-6" />,
     category: 'resort',
   },
   {
     name: 'Championship Golf',
-    description: 'Play 18 holes at the stunning Playa Mujeres Golf Club designed by Greg Norman.',
+    description: 'Play 18 holes at the stunning Playa Mujeres Golf Club designed by Greg Norman. Golf is available for an additional charge and is not included in your stay.',
     icon: <Palmtree className="w-6 h-6" />,
     category: 'resort',
   },
@@ -150,8 +150,8 @@ export function ThingsToDoPage() {
           className="text-center max-w-3xl mx-auto mb-12"
         >
           <p className="text-lg text-sand-dark leading-relaxed">
-            While we'll have planned events throughout the wedding weekend, we encourage you 
-            to extend your stay and explore all that Cancun has to offer!
+            While we'll have planned events throughout the wedding weekend, there is plenty
+            to explore in and around Cancun during your stay!
           </p>
         </motion.div>
 
@@ -167,7 +167,7 @@ export function ThingsToDoPage() {
           </motion.h2>
           <p className="text-sand-dark mb-6">
             Dreams Playa Mujeres is an all-inclusive resort with endless activities. 
-            Everything below is included with your stay!
+            Many activities below are included with your stay; spa services and golf are available for an additional charge.
           </p>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             {resortActivities.map((activity, index) => (
@@ -245,7 +245,7 @@ export function ThingsToDoPage() {
                 </li>
                 <li className="flex items-start gap-3">
                   <span className="text-gold">★</span>
-                  <span>Consider extending your stay a few days before or after the wedding to fully enjoy the destination</span>
+                  <span>If you would like to extend your stay, please check availability with Indian Destination Wedding</span>
                 </li>
               </ul>
             </CardContent>

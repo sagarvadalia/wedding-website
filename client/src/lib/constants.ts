@@ -70,20 +70,3 @@ export const FEATURED_PHOTOS: FeaturedPhoto[] = [
   { src: '/images/just-us.avif', alt: 'Just us!' },
 ];
 
-/** Cast / wedding party for The Cast page. Update names, roles, photos, and blurbs. */
-export interface CastMemberConfig {
-  id: string;
-  name: string;
-  role: string;
-  photo?: string;
-  blurb: string;
-}
-
-export const CAST_MEMBERS: CastMemberConfig[] = [
-  { id: 'moh', name: 'Placeholder', role: 'Maid of Honor', blurb: 'Add a short, fun blurb here.' },
-  { id: 'bm', name: 'Placeholder', role: 'Best Man', blurb: 'Add a short, fun blurb here.' },
-  { id: 'b1', name: 'Placeholder', role: 'Bridesmaid', blurb: 'Add a short, fun blurb here.' },
-  { id: 'b2', name: 'Placeholder', role: 'Bridesmaid', blurb: 'Add a short, fun blurb here.' },
-  { id: 'g1', name: 'Placeholder', role: 'Groomsman', blurb: 'Add a short, fun blurb here.' },
-  { id: 'g2', name: 'Placeholder', role: 'Groomsman', blurb: 'Add a short, fun blurb here.' },
-];
