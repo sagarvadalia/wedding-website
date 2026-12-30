@@ -284,4 +284,49 @@ export const guestbookApi = {
     api.delete(`/guestbook/${id}`).then((res) => res.data),
 };
 
+
+export type ScheduleCategory =
+  | 'Travel' | 'Prep & beauty' | 'Dance' | 'Ritual' | 'Food & drink'
+  | 'Party' | 'Logistics' | 'Rest & buffer' | 'Photos';
+
+export interface ScheduleEvent {
+  _id: string;
+  date: string;
+  startMin: number;
+  endMin: number;
+  title: string;
+  category: ScheduleCategory;
+  location: string;
+  owner: string;
+  notes: string;
+  guestVisible: boolean;
+}
+
+export type ScheduleEventInput = Omit<ScheduleEvent, '_id'>;
+
+export interface PujaItem {
+  _id: string;
+  list: 'Graha Shanti' | 'Wedding';
+  item: string;
+  priestConfirmed: boolean;
+}
+
+export const scheduleApi = {
+  get: () =>
+    api.get<{ events: ScheduleEvent[]; pujaItems: PujaItem[] }>('/admin/schedule').then((r) => r.data),
+  createEvent: (data: ScheduleEventInput) =>
+    api.post<{ event: ScheduleEvent }>('/admin/schedule/events', data).then((r) => r.data.event),
+  updateEvent: (id: string, data: Partial<ScheduleEventInput>) =>
+    api.put<{ event: ScheduleEvent }>(`/admin/schedule/events/${id}`, data).then((r) => r.data.event),
+  deleteEvent: (id: string) => api.delete(`/admin/schedule/events/${id}`).then((r) => r.data),
+  createPujaItem: (data: { list: PujaItem['list']; item: string }) =>
+    api.post<{ item: PujaItem }>('/admin/schedule/puja-items', data).then((r) => r.data.item),
+  updatePujaItem: (id: string, data: Partial<Omit<PujaItem, '_id'>>) =>
+    api.put<{ item: PujaItem }>(`/admin/schedule/puja-items/${id}`, data).then((r) => r.data.item),
+  deletePujaItem: (id: string) => api.delete(`/admin/schedule/puja-items/${id}`).then((r) => r.data),
+  publicList: () =>
+    api.get<{ events: ScheduleEvent[] }>('/schedule').then((r) => r.data.events),
+};
+
 export default api;
+

@@ -37,6 +37,7 @@ import {
   ArrowUpDown,
   Search,
 } from 'lucide-react';
+import { ScheduleAdmin } from '@/pages/admin/ScheduleAdmin';
 import {
   DEFAULT_GUEST_TABLE_FILTERS,
   DEFAULT_GUEST_TABLE_SORT,
@@ -49,7 +50,7 @@ import {
   type GuestTableSort,
 } from '@/pages/admin/guestTable';
 
-type Tab = 'guests' | 'groups' | 'stats';
+type Tab = 'guests' | 'groups' | 'stats' | 'schedule';
 
 export function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -589,6 +590,12 @@ export function AdminPage() {
           >
             Groups
           </Button>
+          <Button
+            variant={tab === 'schedule' ? 'gold' : 'outline'}
+            onClick={() => setTab('schedule')}
+          >
+            Schedule
+          </Button>
           <Button variant="outline" onClick={fetchData} disabled={isLoading}>
             <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
@@ -598,6 +605,8 @@ export function AdminPage() {
             Export CSV
           </Button>
         </div>
+
+        {tab === 'schedule' && <ScheduleAdmin />}
 
         {tab === 'stats' && stats && (
           <motion.div

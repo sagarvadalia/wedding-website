@@ -16,6 +16,21 @@ import {
   sendTravelReminderHandler,
 } from '../controllers/adminController.js';
 import { login } from '../controllers/authController.js';
+import {
+  getSchedule,
+  createScheduleEvent,
+  updateScheduleEvent,
+  deleteScheduleEvent,
+  createPujaItem,
+  updatePujaItem,
+  deletePujaItem,
+} from '../controllers/scheduleController.js';
+import {
+  scheduleEventSchema,
+  updateScheduleEventSchema,
+  pujaItemSchema,
+  updatePujaItemSchema,
+} from '../schemas/schedule.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { validate } from '../middleware/validate.js';
@@ -64,5 +79,14 @@ router.get('/stats', asyncHandler(getStats));
 // Reminders
 router.post('/reminders/rsvp', validate({ body: sendReminderSchema }), asyncHandler(sendRsvpReminderHandler));
 router.post('/reminders/travel', validate({ body: sendReminderSchema }), asyncHandler(sendTravelReminderHandler));
+
+// Master schedule + puja checklist (admin only; public guest view is /api/schedule)
+router.get('/schedule', asyncHandler(getSchedule));
+router.post('/schedule/events', validate({ body: scheduleEventSchema }), asyncHandler(createScheduleEvent));
+router.put('/schedule/events/:id', validate({ params: mongoIdParamsSchema, body: updateScheduleEventSchema }), asyncHandler(updateScheduleEvent));
+router.delete('/schedule/events/:id', validate({ params: mongoIdParamsSchema }), asyncHandler(deleteScheduleEvent));
+router.post('/schedule/puja-items', validate({ body: pujaItemSchema }), asyncHandler(createPujaItem));
+router.put('/schedule/puja-items/:id', validate({ params: mongoIdParamsSchema, body: updatePujaItemSchema }), asyncHandler(updatePujaItem));
+router.delete('/schedule/puja-items/:id', validate({ params: mongoIdParamsSchema }), asyncHandler(deletePujaItem));
 
 export default router;
