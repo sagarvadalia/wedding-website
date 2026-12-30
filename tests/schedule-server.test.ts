@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUJA_SEED, SCHEDULE_SEED } from '../server/src/data/scheduleSeed';
+import { PEOPLE_SEED, PUJA_SEED, SCHEDULE_SEED, TASK_SEED } from '../server/src/data/scheduleSeed';
 import { MAX_MINUTE, eventTimingError, isValidDate, normalizeTask, normalizeTiming, shiftTiming, taskTimingError } from '../server/src/schedule/domain';
 import { seedId } from '../server/src/schedule/seed';
 import { createPujaSchema, createTaskSchema, moveSchemaBody, updateEventSchema, updatePersonSchema, updatePujaSchema } from '../server/src/schemas/schedule';
@@ -14,7 +14,12 @@ test('every seeded event is valid and seed ids are stable and unique', () => {
     assert.ok(isValidDate(e.date));
     assert.equal(eventTimingError(e.startMin, e.endMin), null, e.title);
   }
-  const ids = [...SCHEDULE_SEED.map((_, i) => seedId('event', i)), ...PUJA_SEED.map((_, i) => seedId('puja', i))].map(String);
+  const ids = [
+    ...SCHEDULE_SEED.map((e) => seedId('event', e.seedIndex)),
+    ...PUJA_SEED.map((item) => seedId('puja', item.seedIndex)),
+    ...PEOPLE_SEED.map((p) => seedId('person', p.seedIndex)),
+    ...TASK_SEED.map((t) => seedId('task', t.seedIndex)),
+  ].map(String);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(String(seedId('event', 3)), String(seedId('event', 3)));
 });
@@ -64,4 +69,29 @@ test('due dates, follow-ups and custom packing lists', () => {
   assert.equal(normalizeTask({ ...t, eventId: id }).dueDate, '2027-02-01');
   assert.ok(taskTimingError({ ...task, eventId: id, dueDate: '2027-02-01', startMin: 1500 }));
   assert.equal(createPujaSchema.parse({ list: ' Welcome   bags ', item: 'Magnets' }).list, 'Welcome bags');
+});
+
+test('seed people, tasks, and packing rows reference only known keys and valid dates', () => {
+  const personKeys = new Set(PEOPLE_SEED.map((p) => p.key));
+  const eventKeys = new Set(SCHEDULE_SEED.map((e) => e.key));
+  assert.equal(personKeys.size, PEOPLE_SEED.length);
+  assert.equal(eventKeys.size, SCHEDULE_SEED.length);
+  assert.equal(new Set(TASK_SEED.map((t) => t.key)).size, TASK_SEED.length);
+  assert.equal(new Set(PEOPLE_SEED.map((p) => p.seedIndex)).size, PEOPLE_SEED.length);
+  assert.equal(new Set(SCHEDULE_SEED.map((e) => e.seedIndex)).size, SCHEDULE_SEED.length);
+  assert.equal(new Set(TASK_SEED.map((t) => t.seedIndex)).size, TASK_SEED.length);
+  assert.equal(new Set(PUJA_SEED.map((item) => item.seedIndex)).size, PUJA_SEED.length);
+  for (const e of SCHEDULE_SEED) for (const k of e.assigneeKeys) assert.ok(personKeys.has(k), k);
+  for (const p of PUJA_SEED) if (p.ownerKey) assert.ok(personKeys.has(p.ownerKey), p.ownerKey);
+  for (const t of TASK_SEED) {
+    for (const k of t.assigneeKeys) assert.ok(personKeys.has(k), k);
+    if (t.eventKey) assert.ok(eventKeys.has(t.eventKey), t.eventKey);
+    if (t.date) assert.ok(isValidDate(t.date), t.title);
+    if (t.followUpDate) assert.ok(t.waitingOn, t.title);
+    assert.equal(taskTimingError({ eventId: t.eventKey, date: t.eventKey ? null : t.date, startMin: t.startMin, endMin: t.endMin }), null, t.title);
+    assert.ok(t.title.length <= 200 && t.notes.length <= 2000 && t.location.length <= 200 && t.waitingOn.length <= 80, t.title);
+  }
+  for (const e of SCHEDULE_SEED) assert.ok(e.notes.length <= 2000 && e.location.length <= 200, e.title);
+  const ordered = [...SCHEDULE_SEED].sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin || a.title.localeCompare(b.title));
+  assert.deepEqual(SCHEDULE_SEED.map((e) => e.key), ordered.map((e) => e.key));
 });
