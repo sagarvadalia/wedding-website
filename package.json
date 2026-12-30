@@ -13,6 +13,7 @@
     "build": "npm run build --workspace=client && npm run build --workspace=server && node scripts/copy-client-dist.mjs",
     "lint": "npm run lint --workspace=client && npm run lint --workspace=server",
     "typecheck": "npm run typecheck --workspace=client && npm run typecheck --workspace=server",
+    "test": "tsx --test tests/*.test.ts",
     "seed": "npm run seed --workspace=server"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import cors from 'cors';
 import rsvpRoutes from './routes/rsvp.js';
 import adminRoutes from './routes/admin.js';
 import guestbookRoutes from './routes/guestbook.js';
-import scheduleRoutes from './routes/schedule.js';
+import { personalScheduleRouter } from './routes/schedule.js';
 import { createRouteHandler } from 'uploadthing/express';
 import { uploadRouter } from './uploadthing.js';
 import { initDb, closeDb } from './db.js';
@@ -69,7 +69,7 @@ app.use(express.json({ limit: '512kb' }));
 app.use('/api/rsvp', rsvpRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/guestbook', guestbookRoutes);
-app.use('/api/schedule', scheduleRoutes);
+app.use('/api/my-tasks', personalScheduleRouter);
 app.use('/api/uploadthing', createRouteHandler({ router: uploadRouter }));
 
 // Health check

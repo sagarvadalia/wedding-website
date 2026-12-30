@@ -268,3 +268,9 @@ h1, h2, h3, h4, h5, h6 {
   outline: 2px solid var(--color-ocean-caribbean);
   outline-offset: 2px;
 }
+
+/* The schedule tool uses the body font for its working headings. */
+.schedule-ui h2.font-body,
+.schedule-ui h3.font-body {
+  font-family: var(--font-body);
+}

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { HttpError } from '../utils/errors.js';
 
-const JWT_EXPIRY = '24h';
+const JWT_EXPIRY = '30d';
 
 /**
  * POST /api/admin/login

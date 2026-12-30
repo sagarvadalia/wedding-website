@@ -18,7 +18,7 @@ import { AdminPage } from '@/pages/AdminPage';
 import { RegistryPage } from '@/pages/RegistryPage';
 import { GuestbookPage } from '@/pages/GuestbookPage';
 import { WhatToWearPage } from '@/pages/WhatToWearPage';
-import { SchedulePage } from '@/pages/SchedulePage';
+import { MyTasksPage } from '@/pages/MyTasksPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
 /** Inner page routes with animated transitions. */
@@ -36,7 +36,6 @@ function AnimatedPages() {
         <Route path="/photos" element={<PageTransition><PhotosPage /></PageTransition>} />
         <Route path="/rsvp" element={<PageTransition><RsvpPage /></PageTransition>} />
         <Route path="/what-to-wear" element={<PageTransition><WhatToWearPage /></PageTransition>} />
-        <Route path="/schedule" element={<PageTransition><SchedulePage /></PageTransition>} />
         <Route path="/faq" element={<PageTransition><FaqPage /></PageTransition>} />
         <Route path="/registry" element={<PageTransition><RegistryPage /></PageTransition>} />
         <Route path="/guestbook" element={<PageTransition><GuestbookPage /></PageTransition>} />
@@ -78,6 +77,7 @@ function App() {
         <div className="min-h-screen flex flex-col">
           <Routes>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/my-tasks" element={<MyTasksPage />} />
             <Route path="/*" element={<PublicLayout />} />
           </Routes>
         </div>
