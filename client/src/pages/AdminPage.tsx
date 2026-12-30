@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import axios from 'axios';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,10 @@ import {
   ArrowUpDown,
   Search,
 } from 'lucide-react';
+import { ScheduleAdmin } from '@/features/schedule/ScheduleAdmin';
+import { hasLiveAdminSession } from '@/lib/adminSession';
+import { clearAdminCache, enableOffline } from '@/features/schedule/offline';
+import { SeatingAdmin } from '@/pages/admin/SeatingAdmin';
 import {
   DEFAULT_GUEST_TABLE_FILTERS,
   DEFAULT_GUEST_TABLE_SORT,
@@ -49,16 +54,22 @@ import {
   type GuestTableSort,
 } from '@/pages/admin/guestTable';
 
-type Tab = 'guests' | 'groups' | 'stats';
+type Tab = 'guests' | 'groups' | 'stats' | 'schedule' | 'seating';
+const TABS: Tab[] = ['guests', 'groups', 'stats', 'schedule', 'seating'];
+const tabFromUrl = (): Tab => TABS.find((t) => t === new URLSearchParams(window.location.search).get('tab')) ?? 'stats';
 
 export function AdminPage() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => hasLiveAdminSession());
   const [password, setPassword] = useState('');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [tab, setTab] = useState<Tab>('stats');
+  const [tab, setTabState] = useState<Tab>(tabFromUrl);
+  const setTab = (next: Tab) => {
+    if (next !== tab) window.history.replaceState(window.history.state, '', `${window.location.pathname}?tab=${next}`);
+    setTabState(next);
+  };
   const [showAddGuest, setShowAddGuest] = useState(false);
   const [showAddGroup, setShowAddGroup] = useState(false);
   const [editingGuestId, setEditingGuestId] = useState<string | null>(null);
@@ -170,6 +181,11 @@ export function AdminPage() {
       setStats(statsData);
     } catch (error) {
       console.error('Failed to fetch data:', error);
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        localStorage.removeItem('adminToken');
+        clearAdminCache();
+        setIsAuthenticated(false);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -178,6 +194,7 @@ export function AdminPage() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchData();
+      enableOffline();
     }
   }, [isAuthenticated]);
 
@@ -548,17 +565,18 @@ export function AdminPage() {
 
   return (
     <div className="min-h-screen bg-sand-pearl">
-      <div className="bg-ocean-deep text-sand-pearl py-6 px-4">
+      <div className="bg-ocean-deep text-sand-pearl py-3 px-4 md:py-6 print:hidden">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-heading">Wedding Admin</h1>
-              <p className="text-sand-pearl/70">Manage guests, groups, and RSVPs</p>
+              <p className="hidden text-sand-pearl/70 sm:block">Manage guests, groups, and RSVPs</p>
             </div>
             <Button
               variant="outline"
               onClick={() => {
                 localStorage.removeItem('adminToken');
+                clearAdminCache();
                 setIsAuthenticated(false);
               }}
               className="text-sand-pearl border-sand-pearl/50 hover:bg-sand-pearl/10"
@@ -569,8 +587,8 @@ export function AdminPage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-4 md:p-8">
-        <div className="flex flex-wrap gap-2 mb-6">
+      <div className="max-w-7xl mx-auto p-4 md:p-8 print:p-0">
+        <div className="flex flex-wrap gap-2 mb-4 md:mb-6 max-sm:gap-1.5 max-sm:[&>button]:px-2.5 print:hidden">
           <Button
             variant={tab === 'stats' ? 'gold' : 'outline'}
             onClick={() => setTab('stats')}
@@ -589,15 +607,40 @@ export function AdminPage() {
           >
             Groups
           </Button>
-          <Button variant="outline" onClick={fetchData} disabled={isLoading}>
-            <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
+          <Button
+            variant={tab === 'schedule' ? 'gold' : 'outline'}
+            onClick={() => setTab('schedule')}
+          >
+            Schedule
           </Button>
-          <Button variant="outline" onClick={exportToCsv}>
-            <Download className="w-4 h-4 mr-2" />
-            Export CSV
+          <Button
+            variant={tab === 'seating' ? 'gold' : 'outline'}
+            onClick={() => setTab('seating')}
+          >
+            Seating
           </Button>
+          {tab !== 'schedule' && (
+            <>
+              <Button variant="outline" onClick={fetchData} disabled={isLoading}>
+                <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
+              {tab !== 'seating' && (
+                <Button variant="outline" onClick={exportToCsv}>
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              )}
+            </>
+          )}
         </div>
+
+        {tab === 'schedule' && <ScheduleAdmin guests={guests} />}
+
+        {tab === 'seating' && (
+          <SeatingAdmin guests={guests} loading={isLoading}
+            onChange={(ids, table) => setGuests((list) => list.map((g) => (ids.includes(g._id) ? { ...g, table } : g)))} />
+        )}
 
         {tab === 'stats' && stats && (
           <motion.div

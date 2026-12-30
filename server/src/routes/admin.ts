@@ -4,6 +4,7 @@ import {
   getAllGuests,
   addGuest,
   updateGuest,
+  setGuestTable,
   deleteGuest,
   importGuests,
   getAllGroups,
@@ -16,6 +17,7 @@ import {
   sendTravelReminderHandler,
 } from '../controllers/adminController.js';
 import { login } from '../controllers/authController.js';
+import { adminScheduleRouter } from './schedule.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { validate } from '../middleware/validate.js';
@@ -23,6 +25,7 @@ import {
   mongoIdParamsSchema,
   addGuestSchema,
   updateGuestSchema,
+  seatingSchema,
   importGuestsSchema,
   createGroupSchema,
   updateGroupSchema,
@@ -47,6 +50,7 @@ router.use(authMiddleware);
 // Guests
 router.get('/guests', asyncHandler(getAllGuests));
 router.post('/guests', validate({ body: addGuestSchema }), asyncHandler(addGuest));
+router.put('/guests/table', validate({ body: seatingSchema }), asyncHandler(setGuestTable));
 router.put('/guests/:id', validate({ params: mongoIdParamsSchema, body: updateGuestSchema }), asyncHandler(updateGuest));
 router.delete('/guests/:id', validate({ params: mongoIdParamsSchema }), asyncHandler(deleteGuest));
 router.post('/guests/import', validate({ body: importGuestsSchema }), asyncHandler(importGuests));
@@ -64,5 +68,8 @@ router.get('/stats', asyncHandler(getStats));
 // Reminders
 router.post('/reminders/rsvp', validate({ body: sendReminderSchema }), asyncHandler(sendRsvpReminderHandler));
 router.post('/reminders/travel', validate({ body: sendReminderSchema }), asyncHandler(sendTravelReminderHandler));
+
+// Master schedule, tasks, and puja checklist
+router.use('/schedule', adminScheduleRouter);
 
 export default router;

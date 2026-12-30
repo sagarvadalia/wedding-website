@@ -29,6 +29,8 @@ export interface IGuest extends Document {
   rsvpDate: Date | null;
   allowedPlusOne: boolean;
   hasBooked: boolean;
+  /** Admin-only seating assignment. */
+  table: string;
   lastRsvpReminderAt: Date | null;
   lastTravelReminderAt: Date | null;
   createdAt: Date;
@@ -96,6 +98,12 @@ const GuestSchema = new Schema<IGuest>({
   allowedPlusOne: {
     type: Boolean,
     default: false
+  },
+  table: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 40
   },
   hasBooked: {
     type: Boolean,
