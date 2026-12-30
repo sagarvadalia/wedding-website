@@ -5,7 +5,9 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 
 export const PUJA_LISTS = ['Graha Shanti', 'Wedding'] as const;
-export type PujaList = (typeof PUJA_LISTS)[number];
+/** The two puja lists, or any custom packing list. */
+export type PujaList = string;
+export const isPujaList = (list: string) => PUJA_LISTS.some((l) => l === list);
 
 export interface EventFields {
   date: string;
@@ -30,6 +32,10 @@ export interface TaskFields {
   date: string | null;
   startMin: number | null;
   endMin: number | null;
+  /** Own day for a task attached to an event. */
+  dueDate: string | null;
+  waitingOn: string;
+  followUpDate: string | null;
   location: string;
   notes: string;
 }
@@ -57,11 +63,12 @@ export interface PujaItem {
   id: string;
   list: PujaList;
   item: string;
+  bag: string;
   priestConfirmed: boolean;
   packed: boolean;
   ownerId: string | null;
 }
-export type PujaChange = Partial<Pick<PujaItem, 'item' | 'priestConfirmed' | 'packed' | 'ownerId'>>;
+export type PujaChange = Partial<Pick<PujaItem, 'item' | 'bag' | 'priestConfirmed' | 'packed' | 'ownerId'>>;
 
 export interface Move { id: string; revision: number; startMin: number; endMin: number | null }
 export interface MoveSet { events: (Move & { endMin: number })[]; tasks: Move[] }
@@ -94,6 +101,7 @@ export interface PersonalTask {
   notes: string;
   done: boolean;
   eventTitle: string;
+  waitingOn?: string;
   withNames: string[];
 }
 export interface PersonalSchedule {
@@ -101,6 +109,8 @@ export interface PersonalSchedule {
   events: PersonalEvent[];
   tasks: PersonalTask[];
   fullSchedule: boolean;
-  pujaItems: { id: string; list: PujaList; item: string; packed: boolean }[];
+  pujaItems: { id: string; list: PujaList; item: string; bag?: string; packed: boolean }[];
   contacts: { id: string; name: string; role: string; phone: string }[];
 }
+
+export interface DeletedItem { kind: 'event' | 'task'; id: string; title: string; date: string | null; deletedAt: string }

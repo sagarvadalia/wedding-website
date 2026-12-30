@@ -2,14 +2,17 @@ import { createContext, useContext } from 'react';
 import type { Conflict, ResolvedTask } from './model';
 import type { Clock } from './planning';
 import type { ScheduleStore } from './store';
-import type { Category, EventFields, Person, ScheduleData, ScheduleEvent, ScheduleTask, TaskFields } from './types';
+import type { Category, EventFields, PujaItem, Person, ScheduleData, ScheduleEvent, ScheduleTask, TaskFields } from './types';
 
 export type Editor =
   | { kind: 'task'; existing: ScheduleTask | null; fields: TaskFields }
   | { kind: 'event'; existing: ScheduleEvent | null; fields: EventFields }
   | { kind: 'list'; date: string | null; assigneeIds: string[]; text: string }
   | { kind: 'shift'; date: string; from: number | null }
-  | { kind: 'person'; person: Person };
+  | { kind: 'person'; person: Person }
+  | { kind: 'item'; item: PujaItem }
+  | { kind: 'packingList' }
+  | { kind: 'deleted' };
 
 export interface ScheduleContextValue {
   store: ScheduleStore;

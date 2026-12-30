@@ -74,6 +74,9 @@ export function formatDay(date: string, style: 'short' | 'long' = 'short'): stri
   return toUtc(date).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
 }
 
+/** "Feb 1" */
+export const formatDate = (date: string) => formatDay(date).replace(/^\w+, /, '');
+
 export function dayParts(date: string) {
   const d = toUtc(date);
   return {

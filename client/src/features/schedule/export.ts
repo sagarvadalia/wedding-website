@@ -1,10 +1,10 @@
 import { NATURE_LABEL, natureOf, timingDays, timingText, timingsFor } from './auspicious';
-import { compareWhen, groupByDay, indexById, itemsFor, resolveAll } from './model';
+import { compareWhen, groupByDay, indexById, itemsFor, resolveAll, type ResolvedTask } from './model';
 import { formatDay, formatRange, formatTime } from './time';
-import { findRuns } from './planning';
-import { PUJA_LISTS, type Person, type ScheduleData } from './types';
+import { findRuns, isWaiting, packingLists } from './planning';
+import { type Person, type ScheduleData } from './types';
 
-function cell(value: string): string {
+export function csvCell(value: string): string {
   // Stop spreadsheets from running user text as a formula.
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
@@ -21,7 +21,7 @@ export function toCsv(data: ScheduleData): string {
     })),
     ...resolveAll(data).map((r) => ({
       date: r.date, startMin: r.startMin,
-      cells: ['Task', r.date ?? '', time(r.startMin), time(r.endMin), r.task.title, names(r.task.assigneeIds), '', r.event?.title ?? '', r.location, r.task.notes, r.task.done ? 'Done' : 'Open'],
+      cells: ['Task', r.date ?? '', time(r.startMin), time(r.endMin), r.task.title, names(r.task.assigneeIds), '', r.event?.title ?? '', r.location, r.task.notes, r.task.done ? 'Done' : isWaiting(r.task) ? `Waiting on ${r.task.waitingOn}${r.task.followUpDate ? ` (follow up ${r.task.followUpDate})` : ''}` : 'Open'],
     })),
     ...timingDays().flatMap((date) => timingsFor(date).map((t) => ({
       date, startMin: t.startMin,
@@ -29,7 +29,7 @@ export function toCsv(data: ScheduleData): string {
     }))),
   ].sort(compareWhen);
   const header = ['Type', 'Date', 'Start', 'End', 'Title', 'People', 'Category', 'Event', 'Location', 'Notes', 'Status'];
-  return [header, ...rows.map((r) => r.cells)].map((row) => row.map(cell).join(',')).join('\r\n');
+  return [header, ...rows.map((r) => r.cells)].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }
 
 /** Plain-text itinerary that pastes cleanly into a chat. */
@@ -49,7 +49,7 @@ export function itineraryText(person: Person, data: ScheduleData, link?: string)
     }
   }
   const bringing = data.pujaItems.filter((i) => i.ownerId === person.id && !i.packed);
-  if (bringing.length > 0) lines.push('', '*Puja items to bring*', ...bringing.map((i) => `• ${i.item}`));
+  if (bringing.length > 0) lines.push('', '*Things to bring*', ...bringing.map((i) => `• ${i.item}`));
   if (items.length === 0 && bringing.length === 0) lines.push('', 'Nothing assigned yet.');
   if (link) lines.push('', `See updates and check things off: ${link}`);
   return lines.join('\n');
@@ -57,10 +57,10 @@ export function itineraryText(person: Person, data: ScheduleData, link?: string)
 
 export function pujaText(data: ScheduleData): string {
   const people = indexById(data.people);
-  return PUJA_LISTS.flatMap((list) => {
+  return packingLists(data.pujaItems).flatMap((list) => {
     const items = data.pujaItems.filter((i) => i.list === list);
     if (items.length === 0) return [];
-    return [[`*${list}*`, ...items.map((i) => `• ${i.item}${i.ownerId && people.has(i.ownerId) ? ` (${people.get(i.ownerId)?.name})` : ''}`)].join('\n')];
+    return [[`*${list}*`, ...items.map((i) => { const extra = [i.ownerId ? people.get(i.ownerId)?.name : '', i.bag].filter(Boolean).join(', '); return `• ${i.item}${extra ? ` (${extra})` : ''}`; })].join('\n')];
   }).join('\n\n');
 }
 
@@ -76,4 +76,13 @@ export function dayText(date: string, data: ScheduleData): string {
     lines.push(run ? `• ${formatRange(run.startMin, run.endMin)}: ${run.name}${place}` : `• ${formatRange(e.startMin, e.endMin)}: ${e.title}${e.tentative ? ' (to confirm)' : ''}${place}`);
   }
   return lines.join('\n');
+}
+
+const NUDGE_LIMIT = 10;
+
+/** A short reminder for one person. */
+export function nudgeText(person: Person, tasks: ResolvedTask[], link?: string): string {
+  const lines = tasks.slice(0, NUDGE_LIMIT).map((r) => `• ${r.task.title}${r.date ? ` (${formatDay(r.date)}${r.startMin !== null ? `, ${formatRange(r.startMin, r.endMin)}` : ''})` : ''}`);
+  if (tasks.length > NUDGE_LIMIT) lines.push(`• and ${tasks.length - NUDGE_LIMIT} more`);
+  return [`Hi ${person.name}! A quick reminder about what's coming up for the wedding:`, '', ...lines, ...(link ? ['', `You can check things off here: ${link}`] : []), '', 'Thank you!'].join('\n');
 }

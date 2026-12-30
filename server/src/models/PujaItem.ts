@@ -1,8 +1,9 @@
 import mongoose, { Schema, type Types } from 'mongoose';
-import { PUJA_LISTS, type PujaList } from '../schedule/domain.js';
+// Holds every packing item. The model keeps its original name so existing data stays put.
 
 export interface IPujaItem {
-  list: PujaList;
+  list: string;
+  bag: string;
   item: string;
   priestConfirmed: boolean;
   packed: boolean;
@@ -12,7 +13,8 @@ export interface IPujaItem {
 
 const PujaItemSchema = new Schema<IPujaItem>(
   {
-    list: { type: String, enum: [...PUJA_LISTS], required: true },
+    list: { type: String, required: true, trim: true, maxlength: 80 },
+    bag: { type: String, default: '', trim: true, maxlength: 80 },
     item: { type: String, required: true, trim: true, maxlength: 300 },
     priestConfirmed: { type: Boolean, default: false },
     packed: { type: Boolean, default: false },

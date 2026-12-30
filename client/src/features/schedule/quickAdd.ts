@@ -137,10 +137,14 @@ export function parseQuickAdd(input: string, people: Person[], referenceDate: st
 }
 
 /** One task per line, ignoring bullets and numbering from pasted notes. */
-export function parseList(input: string, people: Person[], referenceDate: string): ParsedTask[] {
+export function listLines(input: string): string[] {
   return input.split(/\r?\n/)
     .map((line) => line.replace(/^\s*(?:[-*•–]\s*|\d{1,2}[.)]\s+)?(?:\[[ xX]?\]\s*|[☐☑✅]\s*)?/, '').trim())
-    .filter(Boolean)
+    .filter(Boolean);
+}
+
+export function parseList(input: string, people: Person[], referenceDate: string): ParsedTask[] {
+  return listLines(input)
     .map((line) => {
       const parsed = parseQuickAdd(line.slice(0, 200), people, referenceDate);
       return parsed.title ? parsed : { title: line.slice(0, 200), assigneeIds: [], date: null, startMin: null, endMin: null };

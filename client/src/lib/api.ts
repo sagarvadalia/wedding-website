@@ -76,6 +76,7 @@ export interface Guest {
   rsvpDate: string | null;
   allowedPlusOne: boolean;
   hasBooked: boolean;
+  table?: string;
   lastRsvpReminderAt?: string | null;
   lastTravelReminderAt?: string | null;
   createdAt: string;
@@ -211,6 +212,8 @@ export const adminApi = {
     id: string,
     data: Partial<{ firstName: string; lastName: string; email: string; groupId: string; allowedPlusOne: boolean; hasBooked: boolean; mailingAddress: MailingAddressDto | null }>
   ) => api.put<{ success: boolean; guest: Guest }>(`/admin/guests/${id}`, data).then((res) => res.data),
+  setTable: (guestIds: string[], table: string) =>
+    api.put<{ success: boolean; table: string }>('/admin/guests/table', { guestIds, table }).then((res) => res.data),
   deleteGuest: (id: string) => api.delete(`/admin/guests/${id}`).then((res) => res.data),
 
   getGroups: () => api.get<Group[]>('/admin/groups').then((res) => res.data),

@@ -8,7 +8,12 @@ export interface IScheduleTask {
   /** Set when the linked event was deleted, so restoring the event re-links the task. */
   detachedFrom: Types.ObjectId | null;
   detachedInheritedTime: boolean;
+  detachedDueDate: string | null;
   date: string | null;
+  /** Own day for a linked task. When set, the task no longer follows the event's timing. */
+  dueDate: string | null;
+  waitingOn: string;
+  followUpDate: string | null;
   startMin: number | null;
   endMin: number | null;
   location: string;
@@ -27,7 +32,11 @@ const ScheduleTaskSchema = new Schema<IScheduleTask>(
     eventId: { type: Schema.Types.ObjectId, default: null },
     detachedFrom: { type: Schema.Types.ObjectId, default: null },
     detachedInheritedTime: { type: Boolean, default: false },
+    detachedDueDate: { type: String, default: null },
     date: { type: String, default: null },
+    dueDate: { type: String, default: null },
+    waitingOn: { type: String, default: '', trim: true, maxlength: 80 },
+    followUpDate: { type: String, default: null },
     startMin: { type: Number, default: null, min: 0, max: MAX_MINUTE },
     endMin: { type: Number, default: null, min: 0, max: MAX_MINUTE },
     location: { type: String, default: '', trim: true, maxlength: 200 },

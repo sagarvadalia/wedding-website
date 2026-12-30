@@ -1,11 +1,13 @@
 import { eventFields, taskFields } from './model';
 import { DAY, MAX_MINUTE } from './time';
-import type { EventFields, MoveSet, Person, PersonDetails, PujaChange, PujaItem, PujaList, ScheduleData, ScheduleEvent, ScheduleTask, TaskFields } from './types';
+import type { DeletedItem, EventFields, MoveSet, Person, PersonDetails, PujaChange, PujaItem, PujaList, ScheduleData, ScheduleEvent, ScheduleTask, TaskFields } from './types';
 
 interface EventChange { event: ScheduleEvent; tasks: ScheduleTask[] }
 
 export interface ScheduleApi {
   load(): Promise<ScheduleData>;
+  loadDeleted(): Promise<{ items: DeletedItem[] }>;
+  bagPuja(list: PujaList, bag: string): Promise<{ items: PujaItem[] }>;
   createEvent(id: string, f: EventFields): Promise<ScheduleEvent>;
   updateEvent(id: string, revision: number, f: EventFields): Promise<EventChange>;
   deleteEvent(id: string): Promise<{ tasks: ScheduleTask[] }>;
@@ -23,7 +25,7 @@ export interface ScheduleApi {
   deletePerson(id: string): Promise<unknown>;
   issueLink(id: string): Promise<Person>;
   revokeLink(id: string): Promise<Person>;
-  createPuja(list: PujaList, item: string): Promise<PujaItem>;
+  createPuja(list: PujaList, item: string, extra?: Pick<PujaChange, 'ownerId' | 'bag'>): Promise<PujaItem>;
   updatePuja(id: string, change: PujaChange): Promise<PujaItem>;
   deletePuja(id: string): Promise<unknown>;
 }
@@ -36,7 +38,17 @@ export interface StoreState {
   saving: number;
   refreshing: boolean;
   toast: Toast | null;
+  /** When the copy on screen was saved, while the server can't be reached. Edits are blocked. */
+  offlineSince: number | null;
 }
+
+export interface ScheduleCache {
+  read(): { data: ScheduleData; savedAt: number } | null;
+  write(data: ScheduleData, savedAt: number): void;
+}
+
+const OFFLINE_MESSAGE = "You're offline. Changes can be made once you're back online.";
+const SLOW_LOAD_MS = 4000;
 
 interface Errors { message(err: unknown, fallback: string): string; status(err: unknown): number | null }
 
@@ -58,8 +70,9 @@ export function newId(): string {
  * Holds the schedule for the admin screen. Writes to the same item run one at a
  * time, and background refreshes never overwrite writes that are in flight.
  */
-export function createScheduleStore(api: ScheduleApi, errors: Errors) {
-  let state: StoreState = { data: null, loadError: null, saving: 0, refreshing: false, toast: null };
+export function createScheduleStore(api: ScheduleApi, errors: Errors, cache?: ScheduleCache) {
+  let state: StoreState = { data: null, loadError: null, saving: 0, refreshing: false, toast: null, offlineSince: null };
+  let savedAt = 0;
   const listeners = new Set<() => void>();
   const queues = new Map<string, Promise<unknown>>();
   const pendingById = new Map<string, number>();
@@ -70,6 +83,10 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
 
   const set = (change: Partial<StoreState>) => {
     state = { ...state, ...change };
+    if (cache && change.data && state.offlineSince === null) {
+      savedAt = Date.now();
+      cache.write(change.data, savedAt);
+    }
     listeners.forEach((l) => l());
   };
   const edit = (fn: (d: ScheduleData) => Partial<ScheduleData>) => {
@@ -82,25 +99,37 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
     if (quiet && (state.saving > 0 || state.refreshing)) return;
     const seen = writes;
     if (!quiet) set({ refreshing: true, loadError: null });
+    const showSaved = () => {
+      const saved = state.data ? null : cache?.read();
+      if (saved) { savedAt = saved.savedAt; set({ data: saved.data, offlineSince: saved.savedAt, loadError: null }); }
+    };
+    const slow = cache && !state.data ? setTimeout(showSaved, SLOW_LOAD_MS) : undefined;
     try {
       const data = await api.load();
       if (seen === writes && state.saving === 0) {
         for (const item of [...data.events, ...data.tasks]) confirmed.set(item.id, item.revision);
-        set({ data, loadError: null });
+        set({ data, loadError: null, offlineSince: null, ...(state.toast?.message === OFFLINE_MESSAGE ? { toast: null } : {}) });
       } else if (!quiet) {
         await Promise.allSettled([...queues.values()]);
         if (state.saving === 0) await refresh(true);
       }
     } catch (err) {
       const message = errors.message(err, "Couldn't load the schedule.");
+      const status = errors.status(err);
+      if (cache && (status === null || status >= 500)) {
+        showSaved();
+        if (state.data) { set({ offlineSince: savedAt }); return; }
+      }
       if (!state.data) set({ loadError: message });
       else if (!quiet) notify(message, 'error');
     } finally {
+      clearTimeout(slow);
       if (!quiet) set({ refreshing: false });
     }
   }
 
   function enqueue<T>(key: string, run: () => Promise<T>): Promise<T> {
+    if (state.offlineSince !== null) return Promise.reject(new OfflineError());
     writes++;
     pendingById.set(key, (pendingById.get(key) ?? 0) + 1);
     set({ saving: state.saving + 1 });
@@ -131,7 +160,7 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
   };
 
   function fail(err: unknown, fallback: string) {
-    notify(errors.message(err, fallback), 'error');
+    notify(err instanceof OfflineError ? OFFLINE_MESSAGE : errors.message(err, fallback), 'error');
     void refresh(true);
   }
 
@@ -151,6 +180,7 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
     try {
       return await enqueue(key, run);
     } catch (err) {
+      if (err instanceof OfflineError) throw new SaveError(OFFLINE_MESSAGE, null);
       const status = errors.status(err);
       if (status === 409 || status === 404) void refresh(true);
       throw new SaveError(errors.message(err, "Couldn't save."), status);
@@ -293,6 +323,13 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
       });
     },
 
+    loadDeleted: () => api.loadDeleted().then((r) => r.items),
+    restore: (item: DeletedItem) => attempt(item.id, "Couldn't restore that.", async () => {
+      if (item.kind === 'event') { const r = await api.restoreEvent(item.id); saveEvent(r.event, r.tasks); } else saveTask(await api.restoreTask(item.id));
+      notify(`Restored “${item.title}”`);
+      return true;
+    }),
+
     issueLink: (id: string) => attempt(id, "Couldn't create the link.", async () => savePerson(await api.issueLink(id))),
     revokeLink: (id: string) => attempt(id, "Couldn't turn off the link.", async () => savePerson(await api.revokeLink(id))),
     async deletePerson(id: string) {
@@ -303,8 +340,8 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
       await refresh(true);
     },
 
-    addPuja: (list: PujaList, item: string) => attempt(`puja:${list}`, "Couldn't add that item.", async () => {
-      const created = await api.createPuja(list, item);
+    addPuja: (list: PujaList, item: string, extra?: Pick<PujaChange, 'ownerId' | 'bag'>) => attempt(`puja:${list}`, "Couldn't add that item.", async () => {
+      const created = await api.createPuja(list, item, extra);
       edit((d) => ({ pujaItems: upsert(d.pujaItems, created) }));
       return created;
     }),
@@ -319,6 +356,10 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
       const { items } = await api.assignPuja(list, ownerId);
       edit((d) => ({ pujaItems: upsert(d.pujaItems, ...items) }));
     }),
+    bagPuja: (list: PujaList, bag: string) => attempt(`puja:${list}`, "Couldn't set the bag.", async () => {
+      const { items } = await api.bagPuja(list, bag);
+      edit((d) => ({ pujaItems: upsert(d.pujaItems, ...items) }));
+    }),
     deletePuja(item: PujaItem) {
       edit((d) => ({ pujaItems: without(d.pujaItems, item.id) }));
       void attempt(item.id, "Couldn't delete that item.", async () => {
@@ -326,7 +367,7 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
         notify(`Deleted “${item.item}”`, 'info', () => {
           dismiss();
           void store.addPuja(item.list, item.item).then((created) => {
-            if (created) store.updatePuja(created, { priestConfirmed: item.priestConfirmed, packed: item.packed, ownerId: item.ownerId });
+            if (created) store.updatePuja(created, { priestConfirmed: item.priestConfirmed, packed: item.packed, ownerId: item.ownerId, bag: item.bag });
           });
         });
       }, () => edit((d) => ({ pujaItems: upsert(d.pujaItems, item) })));
@@ -334,6 +375,8 @@ export function createScheduleStore(api: ScheduleApi, errors: Errors) {
   };
   return store;
 }
+
+class OfflineError extends Error {}
 
 export class SaveError extends Error {
   readonly status: number | null;

@@ -179,7 +179,7 @@ export function PeopleView({ selected, onSelect }: { selected: string | null; on
             )}
             {current && data.pujaItems.some((i) => i.ownerId === current.id) && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Bringing {data.pujaItems.filter((i) => i.ownerId === current.id).length} puja items ({data.pujaItems.filter((i) => i.ownerId === current.id && i.packed).length} packed).
+                Bringing {data.pujaItems.filter((i) => i.ownerId === current.id).length} {data.pujaItems.filter((i) => i.ownerId === current.id).length === 1 ? 'item' : 'items'} ({data.pujaItems.filter((i) => i.ownerId === current.id && i.packed).length} packed).
               </p>
             )}
             <QuickAdd key={`add-${shown}`} defaultDay={null} fixedPerson={current?.id} />

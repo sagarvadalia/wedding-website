@@ -4,6 +4,7 @@ import {
   getAllGuests,
   addGuest,
   updateGuest,
+  setGuestTable,
   deleteGuest,
   importGuests,
   getAllGroups,
@@ -24,6 +25,7 @@ import {
   mongoIdParamsSchema,
   addGuestSchema,
   updateGuestSchema,
+  seatingSchema,
   importGuestsSchema,
   createGroupSchema,
   updateGroupSchema,
@@ -48,6 +50,7 @@ router.use(authMiddleware);
 // Guests
 router.get('/guests', asyncHandler(getAllGuests));
 router.post('/guests', validate({ body: addGuestSchema }), asyncHandler(addGuest));
+router.put('/guests/table', validate({ body: seatingSchema }), asyncHandler(setGuestTable));
 router.put('/guests/:id', validate({ params: mongoIdParamsSchema, body: updateGuestSchema }), asyncHandler(updateGuest));
 router.delete('/guests/:id', validate({ params: mongoIdParamsSchema }), asyncHandler(deleteGuest));
 router.post('/guests/import', validate({ body: importGuestsSchema }), asyncHandler(importGuests));

@@ -79,3 +79,9 @@ export type UpdateGuestBody = z.infer<typeof updateGuestSchema>;
 export type CreateGroupBody = z.infer<typeof createGroupSchema>;
 export type UpdateGroupBody = z.infer<typeof updateGroupSchema>;
 export type SendReminderBody = z.infer<typeof sendReminderSchema>;
+
+export const seatingSchema = z.object({
+  guestIds: z.array(mongoIdParamsSchema.shape.id).min(1).max(1000),
+  table: z.string().trim().max(40),
+});
+export type SeatingBody = z.infer<typeof seatingSchema>;

@@ -19,8 +19,8 @@ export interface Conflict {
 
 export function resolveTask(task: ScheduleTask, events: Map<string, ScheduleEvent>): ResolvedTask {
   const event = task.eventId ? events.get(task.eventId) ?? null : null;
-  if (!event) {
-    return { task, event: null, date: task.date, startMin: task.startMin, endMin: task.endMin, inheritsTime: false, location: task.location };
+  if (!event || task.dueDate) {
+    return { task, event, date: (event ? task.dueDate : task.date ?? task.dueDate) ?? null, startMin: task.startMin, endMin: task.endMin, inheritsTime: false, location: task.location };
   }
   const inheritsTime = task.startMin === null;
   return {
@@ -31,6 +31,9 @@ export function resolveTask(task: ScheduleTask, events: Map<string, ScheduleEven
     location: task.location || event.location,
   };
 }
+
+/** Attached to an event and timed by it. */
+export const followsEvent = (r: ResolvedTask) => r.event !== null && !r.task.dueDate;
 
 interface When { date: string | null; startMin: number | null }
 
@@ -56,7 +59,10 @@ export function resolveAll(data: Pick<ScheduleData, 'events' | 'tasks'>): Resolv
 export function allDays(data: Pick<ScheduleData, 'events' | 'tasks'>): string[] {
   const days = new Set(WEDDING_DAYS);
   for (const e of data.events) days.add(e.date);
-  for (const t of data.tasks) if (t.date) days.add(t.date);
+  for (const t of data.tasks) {
+    if (t.date) days.add(t.date);
+    if (t.dueDate) days.add(t.dueDate);
+  }
   return [...days].sort();
 }
 
@@ -80,7 +86,7 @@ export function findConflicts(events: ScheduleEvent[], tasks: ResolvedTask[]): M
   for (const r of tasks) {
     if (r.task.done || r.date === null || r.startMin === null || r.endMin === null) continue;
     add(r.task.assigneeIds, {
-      id: r.task.id, family: r.event?.id ?? r.task.id, title: r.task.title,
+      id: r.task.id, family: followsEvent(r) && r.event ? r.event.id : r.task.id, title: r.task.title,
       start: absoluteMinute(r.date, r.startMin), end: absoluteMinute(r.date, r.endMin),
     });
   }
@@ -126,7 +132,7 @@ const matchesPeople = (f: Filters, ids: string[]) => f.personIds.length === 0 ||
 export function taskMatches(r: ResolvedTask, f: Filters, names: Map<string, Person>): boolean {
   if (f.show === 'events' || (f.hideDone && r.task.done)) return false;
   return matchesPeople(f, r.task.assigneeIds)
-    && matchesQuery(f.query, [r.task.title, r.task.notes, r.location, r.event?.title ?? ''], r.task.assigneeIds, names);
+    && matchesQuery(f.query, [r.task.title, r.task.notes, r.task.waitingOn, r.location, r.event?.title ?? ''], r.task.assigneeIds, names);
 }
 
 export function eventMatches(e: ScheduleEvent, f: Filters, names: Map<string, Person>): boolean {
@@ -153,7 +159,7 @@ export interface Agenda { anytime: ResolvedTask[]; periods: AgendaPeriod[] }
 
 /** Linked tasks sit inside their event unless they happen outside its hours. */
 export function isNested(r: ResolvedTask): boolean {
-  if (!r.event || r.startMin === null) return false;
+  if (!r.event || !followsEvent(r) || r.startMin === null) return false;
   return r.inheritsTime || (r.startMin >= r.event.startMin && r.startMin < r.event.endMin);
 }
 
@@ -270,7 +276,7 @@ export function buildGrid(date: string, personIds: string[], events: ScheduleEve
 /* ---------- Drafts ---------- */
 
 export function emptyTask(overrides: Partial<TaskFields> = {}): TaskFields {
-  return { title: '', assigneeIds: [], eventId: null, date: null, startMin: null, endMin: null, location: '', notes: '', ...overrides };
+  return { title: '', assigneeIds: [], eventId: null, date: null, startMin: null, endMin: null, dueDate: null, waitingOn: '', followUpDate: null, location: '', notes: '', ...overrides };
 }
 
 export function emptyEvent(date: string, overrides: Partial<EventFields> = {}): EventFields {
@@ -278,7 +284,7 @@ export function emptyEvent(date: string, overrides: Partial<EventFields> = {}): 
 }
 
 export function taskFields(t: TaskFields): TaskFields {
-  return { title: t.title, assigneeIds: t.assigneeIds, eventId: t.eventId, date: t.date, startMin: t.startMin, endMin: t.endMin, location: t.location, notes: t.notes };
+  return { title: t.title, assigneeIds: t.assigneeIds, eventId: t.eventId, date: t.date, startMin: t.startMin, endMin: t.endMin, dueDate: t.dueDate ?? null, waitingOn: t.waitingOn ?? '', followUpDate: t.followUpDate ?? null, location: t.location, notes: t.notes };
 }
 
 export function eventFields(e: EventFields): EventFields {

@@ -1,14 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { AlertTriangle, Clock, Copy, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Clock, Copy, Hourglass, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fieldClass, useSchedule, type Editor } from './context';
 import { emptyTask, findConflicts, groupByDay, resolveTask, taskFields } from './model';
 import { PersonPicker } from './PersonPicker';
 import { SaveError, newId } from './store';
-import { DAY, MAX_MINUTE, formatDay, formatRange, formatShortTime, fromTimeInput, moveStart, resolveEnd, toTimeInput } from './time';
+import { DAY, MAX_MINUTE, WEDDING_DAYS, addDays, formatDate, formatDay, formatRange, formatShortTime, fromTimeInput, moveStart, resolveEnd, toTimeInput } from './time';
 import { TimingFit } from './Timings';
 import { CATEGORIES, type EventFields, type ScheduleEvent, type ScheduleTask, type TaskFields } from './types';
-import { ListSheet, PersonSheet, ShiftSheet } from './ToolSheets';
+import { DeletedSheet, ListSheet, PersonSheet, ShiftSheet } from './ToolSheets';
+import { ItemSheet, PackingListSheet } from './PackingSheets';
 import { Btn, ContactLinks, Field, Sheet } from './ui';
 
 const DURATIONS = [15, 30, 60, 120];
@@ -169,14 +170,68 @@ function useGuardedClose(dirty: boolean, onClose: () => void) {
 
 const rangeError = (start: number | null, end: number | null) => (start !== null && end !== null && end <= start ? 'End time must be after the start time.' : null);
 
+const isFullDate = (v: string) => /^20\d\d-\d\d-\d\d$/.test(v);
+
+/** A date input that ignores half-typed years. */
+function DateInput({ id, value, onChange, clearable }: { id: string; value: string | null; onChange: (d: string | null) => void; clearable?: boolean }) {
+  const [draft, setDraft] = useState(value ?? '');
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) { setSeen(value); setDraft(value ?? ''); }
+  return (
+    <input id={id} type="date" min="2026-01-01" max="2028-12-31" className={fieldClass} value={draft}
+      onBlur={() => setDraft(value ?? '')}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        if (isFullDate(v)) onChange(v);
+        else if (v === '' && clearable) onChange(null);
+      }} />
+  );
+}
+
+function WaitingFields({ f, set }: { f: TaskFields; set: (c: Partial<TaskFields>) => void }) {
+  const { data, now } = useSchedule();
+  const [open, setOpen] = useState(f.waitingOn !== '');
+  const known = [...new Set([...data.tasks.map((t) => t.waitingOn), ...data.people.map((p) => p.name)].filter(Boolean))].sort();
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-1.5 text-sm font-medium text-ocean-deep hover:underline"><Hourglass className="size-4" aria-hidden />Waiting on someone?</button>;
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <Field label="Waiting on" hint="Who needs to get back to you before this can move forward.">
+        {(fid) => (
+          <>
+            <input id={fid} autoFocus={!f.waitingOn} list={`${fid}-list`} maxLength={80} placeholder="e.g. Priest, planner" className={fieldClass} value={f.waitingOn}
+              onChange={(e) => set({ waitingOn: e.target.value })} />
+            <datalist id={`${fid}-list`}>{known.map((k) => <option key={k} value={k} />)}</datalist>
+          </>
+        )}
+      </Field>
+      <Field label="Follow up on" hint="Shows on the Overview when this day arrives.">
+        {(fid) => <DateInput id={fid} clearable value={f.followUpDate} onChange={(followUpDate) => set({ followUpDate })} />}
+      </Field>
+      <div className="flex flex-wrap gap-1.5">
+        {([['Tomorrow', 1], ['In 3 days', 3], ['In a week', 7]] as const).map(([label, n]) => (
+          <button key={n} type="button" aria-pressed={f.followUpDate === addDays(now.date, n)} onClick={() => set({ followUpDate: addDays(now.date, n) })}
+            className={cn('rounded-full border px-2.5 py-0.5 text-xs', f.followUpDate === addDays(now.date, n) ? 'border-ocean-deep bg-ocean-deep text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50')}>{label}</button>
+        ))}
+        <button type="button" onClick={() => { set({ waitingOn: '', followUpDate: null }); setOpen(false); }} className="px-2 text-xs text-slate-600 underline">No longer waiting</button>
+      </div>
+    </div>
+  );
+}
+
+type TimingMode = 'during' | 'time' | 'day';
+
 function TaskEditor({ existing, fields, onClose }: { existing: ScheduleTask | null; fields: TaskFields; onClose: () => void }) {
-  const { store, data, events, tasks, openEditor } = useSchedule();
+  const { store, data, events, tasks, openEditor, now } = useSchedule();
   const [f, setF] = useState(fields);
   const set = (change: Partial<TaskFields>) => setF((prev) => ({ ...prev, ...change }));
   const { id, saving, error, save } = useSaver(existing);
   const close = useGuardedClose(JSON.stringify(f) !== JSON.stringify(fields), onClose);
   const event = f.eventId ? events.get(f.eventId) : undefined;
-  const invalid = rangeError(f.startMin, f.endMin);
+  const invalid = rangeError(f.startMin, f.endMin) ?? (!f.waitingOn.trim() && f.followUpDate ? 'Add who you are waiting on, or clear the follow-up date.' : null);
+  const mode: TimingMode = f.dueDate ? 'day' : f.startMin === null ? 'during' : 'time';
   const draft = resolveTask({ ...f, id, done: existing?.done ?? false, completedBy: '', revision: 0 }, events);
 
   return (
@@ -196,12 +251,14 @@ function TaskEditor({ existing, fields, onClose }: { existing: ScheduleTask | nu
           {(fid) => <PersonPicker inputId={fid} value={f.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} placeholder="Type a name" />}
         </Field>
         <Contacts ids={f.assigneeIds} />
-        <Field label="Part of an event" hint={event ? 'Moves automatically if the event moves.' : undefined}>
+        <Field label="Part of an event" hint={event ? (f.dueDate ? 'Stays on its own date if the event moves.' : 'Moves automatically if the event moves.') : undefined}>
           {(fid) => (
             <select id={fid} className={fieldClass} value={f.eventId ?? ''}
               onChange={(e) => {
                 const next = events.get(e.target.value);
-                if (next) set({ eventId: next.id, date: null, startMin: null, endMin: null });
+                const keep = f.dueDate ?? (f.date && f.date < WEDDING_DAYS[0] ? f.date : null);
+                if (next) set(keep ? { eventId: next.id, date: null, dueDate: keep } : { eventId: next.id, date: null, dueDate: null, startMin: null, endMin: null });
+                else if (event && f.dueDate) set({ eventId: null, date: f.dueDate, dueDate: null });
                 else if (event) {
                   const start = f.startMin ?? event.startMin;
                   set(start < DAY ? { eventId: null, date: event.date, startMin: start, endMin: f.startMin === null ? event.endMin : f.endMin } : { eventId: null, date: event.date, startMin: null, endMin: null });
@@ -219,15 +276,30 @@ function TaskEditor({ existing, fields, onClose }: { existing: ScheduleTask | nu
         {event ? (
           <div className="space-y-3">
             <div className="flex gap-2" role="radiogroup" aria-label="Timing">
-              {[true, false].map((same) => (
-                <button key={String(same)} type="button" role="radio" aria-checked={(f.startMin === null) === same}
-                  onClick={() => set(same ? { startMin: null, endMin: null } : { startMin: event.startMin, endMin: event.endMin })}
-                  className={cn('flex-1 rounded-md border px-3 py-2 text-sm', (f.startMin === null) === same ? 'border-ocean-deep bg-ocean-mist font-medium' : 'border-slate-300')}>
-                  {same ? `During event (${formatRange(event.startMin, event.endMin)})` : 'Different time'}
+              {([['during', 'During event'], ['time', 'Different time'], ['day', 'Different day']] as const).map(([key, label]) => (
+                <button key={key} type="button" role="radio" aria-checked={mode === key}
+                  onClick={() => {
+                    if (key === mode) return;
+                    const weekBefore = addDays(event.date, -7);
+                    set(key === 'during' ? { dueDate: null, startMin: null, endMin: null }
+                      : key === 'time' ? { dueDate: null, startMin: event.startMin, endMin: event.endMin }
+                        : { dueDate: weekBefore >= now.date ? weekBefore : event.date, startMin: null, endMin: null });
+                  }}
+                  className={cn('flex-1 rounded-md border px-2 py-2 text-sm', mode === key ? 'border-ocean-deep bg-ocean-mist font-medium' : 'border-slate-300')}>
+                  {label}
                 </button>
               ))}
             </div>
-            {f.startMin !== null && (
+            {mode === 'during' && <p className="text-xs text-slate-500">{formatDay(event.date)}, {formatRange(event.startMin, event.endMin)}</p>}
+            {mode === 'day' && (
+              <>
+                <Field label="Due date" hint={f.dueDate && f.dueDate > event.date ? `This is after the event on ${formatDate(event.date)}.` : `The event is on ${formatDay(event.date)}.`}>
+                  {(fid) => <DateInput id={fid} value={f.dueDate} onChange={(dueDate) => dueDate && set({ dueDate })} />}
+                </Field>
+                <TimeFields optional start={f.startMin} end={f.endMin} onChange={(startMin, endMin) => set({ startMin, endMin })} />
+              </>
+            )}
+            {mode === 'time' && f.startMin !== null && (
               <>
                 <TimeFields start={f.startMin} end={f.endMin} onChange={(startMin, endMin) => set({ startMin, endMin })} optional />
                 <div className="flex flex-wrap gap-1.5">
@@ -252,7 +324,8 @@ function TaskEditor({ existing, fields, onClose }: { existing: ScheduleTask | nu
             onStart={draft.inheritsTime ? undefined : (start) => set({ startMin: start, endMin: moveStart(f.startMin, f.endMin, start) })} />
         )}
         {!invalid && <ConflictPreview id={id} events={data.events} tasks={[...tasks.filter((t) => t.task.id !== id), draft]} />}
-        <LocationField value={f.location} placeholder={event?.location} onChange={(location) => set({ location })} />
+        <LocationField value={f.location} placeholder={f.dueDate ? '' : event?.location} onChange={(location) => set({ location })} />
+        <WaitingFields f={f} set={set} />
         <Field label="Notes" hint="Visible to the people assigned.">
           {(fid) => <textarea id={fid} rows={3} maxLength={2000} className={cn(fieldClass, 'h-auto py-2')} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />}
         </Field>
@@ -326,6 +399,7 @@ function EventEditor({ existing, fields, onClose }: { existing: ScheduleEvent | 
               <button key={r.task.id} type="button" disabled={dirty} onClick={() => openEditor({ kind: 'task', existing: r.task, fields: taskFields(r.task) })}
                 className="block w-full rounded-md bg-slate-50 px-3 py-1.5 text-left text-sm hover:bg-slate-100 disabled:opacity-50">
                 <span className={cn(r.task.done && 'line-through text-slate-500')}>{r.task.title}</span>
+                {r.task.dueDate && <span className="ml-2 text-xs text-slate-500">Due {formatDate(r.task.dueDate)}</span>}
               </button>
             ))}
           </div>
@@ -341,6 +415,9 @@ export function EditorSheet({ editor, onClose }: { editor: Editor; onClose: () =
     case 'event': return <EventEditor existing={editor.existing} fields={editor.fields} onClose={onClose} />;
     case 'list': return <ListSheet date={editor.date} assigneeIds={editor.assigneeIds} text={editor.text} onClose={onClose} />;
     case 'shift': return <ShiftSheet date={editor.date} from={editor.from} onClose={onClose} />;
+    case 'item': return <ItemSheet item={editor.item} onClose={onClose} />;
+    case 'packingList': return <PackingListSheet onClose={onClose} />;
+    case 'deleted': return <DeletedSheet onClose={onClose} />;
     case 'person': return <PersonSheet person={editor.person} onClose={onClose} />;
     default: {
       const never: never = editor;

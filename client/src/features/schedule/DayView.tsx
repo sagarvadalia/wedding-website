@@ -253,6 +253,7 @@ function GridCell({ item }: { item: Item }) {
         {time && <span className="block text-slate-500 tabular-nums">{time}{clash && <span className="font-medium text-amber-800"> · overlap</span>}</span>}
         <span className={cn('block text-[13px] leading-5 break-words text-slate-900', task.done && 'text-slate-400 line-through')}>{task.title}</span>
         {event && <span className="block text-slate-500">{event.title}</span>}
+        {!task.done && task.waitingOn && <span className="block font-medium text-slate-600">Waiting on {task.waitingOn}</span>}
       </button>
     </div>
   );

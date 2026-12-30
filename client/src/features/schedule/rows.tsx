@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { CalendarDays, ChevronDown, ChevronUp, MapPin, Plus } from 'lucide-react';
+import { CalendarDays, Hourglass, ChevronDown, ChevronUp, MapPin, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CATEGORY_STYLE, useSchedule } from './context';
 import { emptyTask, eventFields, taskFields, type ResolvedTask } from './model';
 import { CrossingNotes } from './Timings';
-import { formatDuration, formatRange, formatShortTime } from './time';
+import { formatDate, formatDuration, formatRange, formatShortTime } from './time';
 import type { ScheduleEvent } from './types';
-import { isLate } from './planning';
+import { isLate, isWaiting, needsFollowUp } from './planning';
 import { CheckCircle, ConflictNote, People, PersonSelect, TentativeTag } from './ui';
 
 export function TaskRow({ r, showTime = true, showPeople = true, showEvent = true, quickAssign, className }: {
@@ -18,7 +18,8 @@ export function TaskRow({ r, showTime = true, showPeople = true, showEvent = tru
   const assignable = quickAssign && !task.done && task.assigneeIds.length === 0 && data.people.length > 0;
   const unassigned = showPeople && !assignable && task.assigneeIds.length === 0;
   const late = isLate(r, task.done, now);
-  const hasMeta = time || late || showPeople || (showEvent && r.event) || r.location;
+  const waiting = isWaiting(task);
+  const hasMeta = time || late || waiting || showPeople || (showEvent && r.event) || r.location;
   return (
     <div className={cn('flex items-start gap-3 rounded-md px-2 py-1 hover:bg-slate-50', className)}>
       <div className="pt-0.5"><CheckCircle checked={task.done} label={task.title} onToggle={() => store.toggleTask(task.id)} /></div>
@@ -29,9 +30,14 @@ export function TaskRow({ r, showTime = true, showPeople = true, showEvent = tru
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500">
             {time && <span className="font-medium text-slate-700 tabular-nums">{time}</span>}
             {late && <span className="font-semibold text-red-700">Overdue</span>}
+            {waiting && (
+              <span className={cn('inline-flex items-center gap-1 rounded px-1.5 leading-5 font-medium', needsFollowUp(task, now) ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700')}>
+                <Hourglass className="size-3 shrink-0" aria-hidden />Waiting on {task.waitingOn}{task.followUpDate && ` · follow up ${task.followUpDate === now.date ? 'today' : formatDate(task.followUpDate)}`}
+              </span>
+            )}
             {showPeople && <People ids={task.assigneeIds} />}
             {unassigned && <span className="rounded-full border border-dashed border-slate-400 px-2 text-xs leading-[18px]">Unassigned</span>}
-            {showEvent && r.event && <span className="inline-flex items-center gap-1"><CalendarDays className="size-3" aria-hidden />{r.event.title}</span>}
+            {showEvent && r.event && <span className="inline-flex items-center gap-1"><CalendarDays className="size-3" aria-hidden />{r.event.title}{task.dueDate && ` (${formatDate(r.event.date)})`}</span>}
             {r.location && (task.location || showEvent) && <span className="inline-flex items-center gap-1"><MapPin className="size-3" aria-hidden />{r.location}</span>}
           </span>
         )}

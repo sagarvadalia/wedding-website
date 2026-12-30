@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  MAX_MINUTE, PUJA_LISTS, SCHEDULE_CATEGORIES, eventTimingError, isValidDate, taskTimingError,
+  MAX_MINUTE, SCHEDULE_CATEGORIES, eventTimingError, isValidDate, taskTimingError,
 } from '../schedule/domain.js';
 
 export const idSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid ID');
@@ -38,6 +38,10 @@ const taskFields = {
   endMin: minuteSchema.nullable(),
   location: locationSchema,
   notes: notesSchema,
+  // Optional so a tab opened before a deploy can't wipe these.
+  dueDate: dateSchema.nullable().optional(),
+  waitingOn: z.string().trim().max(80).optional(),
+  followUpDate: dateSchema.nullable().optional(),
 };
 
 function checkTask(v: z.infer<z.ZodObject<typeof taskFields>>, ctx: z.RefinementCtx) {
@@ -68,8 +72,13 @@ export const moveSchemaBody = z.object({
 
 export const assignSchema = z.object({ taskIds: z.array(idSchema).min(1).max(500), personId: idSchema });
 
+const listSchema = z.string().trim().min(1, 'Name the list').max(80).transform((v) => v.replace(/\s+/g, ' '));
+const bagSchema = z.string().trim().max(80);
+
 export const createPujaSchema = z.object({
-  list: z.enum(PUJA_LISTS),
+  list: listSchema,
+  ownerId: idSchema.nullable().optional(),
+  bag: bagSchema.optional(),
   item: z.string().trim().min(1, 'Add an item').max(300),
 });
 export const updatePujaSchema = z.object({
@@ -77,8 +86,11 @@ export const updatePujaSchema = z.object({
   priestConfirmed: z.boolean().optional(),
   packed: z.boolean().optional(),
   ownerId: idSchema.nullable().optional(),
+  bag: bagSchema.optional(),
 });
-export const pujaOwnerSchema = z.object({ list: z.enum(PUJA_LISTS), ownerId: idSchema });
+export const pujaOwnerSchema = z.object({ list: listSchema, ownerId: idSchema });
+export const pujaBagSchema = z.object({ list: listSchema, bag: bagSchema.min(1, 'Name the bag') });
+export type CreatePujaBody = z.infer<typeof createPujaSchema>;
 export const pujaPackedSchema = z.object({ packed: z.boolean() });
 
 export type UpdatePersonBody = z.infer<typeof updatePersonSchema>;

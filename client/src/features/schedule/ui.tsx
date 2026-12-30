@@ -80,15 +80,16 @@ export function ConflictNote({ id }: { id: string }) {
   );
 }
 
-export function CheckCircle({ checked, label, onToggle, large }: { checked: boolean; label: string; onToggle: () => void; large?: boolean }) {
+export function CheckCircle({ checked, label, onToggle, large, disabled }: { checked: boolean; label: string; onToggle: () => void; large?: boolean; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={onToggle}
-      className={cn('group -m-1.5 grid shrink-0 place-items-center rounded-full', large ? 'size-11' : 'size-8')}
+      className={cn('group -m-1.5 grid shrink-0 place-items-center rounded-full disabled:opacity-60', large ? 'size-11' : 'size-8')}
     >
       <span className={cn('grid place-items-center rounded-full border-2 transition-colors', large ? 'size-7' : 'size-5',
         checked ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-400 bg-white text-transparent group-hover:border-emerald-600 group-hover:text-emerald-600')}>

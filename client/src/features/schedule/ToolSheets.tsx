@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fieldClass, useSchedule } from './context';
 import { emptyTask } from './model';
@@ -8,7 +8,7 @@ import { planShift, toMoveSet } from './planning';
 import { parseList } from './quickAdd';
 import { newId } from './store';
 import { WEDDING_DAYS, formatDay, formatDuration, formatRange, formatShortTime } from './time';
-import type { Person, PersonDetails, TaskFields } from './types';
+import type { DeletedItem, Person, PersonDetails, TaskFields } from './types';
 import { Btn, Field, People, Sheet, SheetBody } from './ui';
 
 function useSubmit(onClose: () => void) {
@@ -212,6 +212,53 @@ export function PersonSheet({ person, onClose }: { person: Person; onClose: () =
           </label>
           <button type="submit" hidden />
         </form>
+      </SheetBody>
+    </Sheet>
+  );
+}
+
+/* ---------- Recently deleted ---------- */
+
+export function DeletedSheet({ onClose }: { onClose: () => void }) {
+  const { store } = useSchedule();
+  const [items, setItems] = useState<DeletedItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    store.loadDeleted().then((list) => { if (live) setItems(list); }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [store, tries]);
+
+  const restore = async (item: DeletedItem) => {
+    setBusy(item.id);
+    if (await store.restore(item)) setItems((list) => list?.filter((i) => i.id !== item.id) ?? null);
+    setBusy(null);
+  };
+
+  return (
+    <Sheet title="Recently deleted" onClose={onClose}>
+      <SheetBody footer={<div className="flex justify-end"><Btn onClick={onClose}>Done</Btn></div>}>
+        <p className="text-sm text-slate-600">Deleted events and tasks can be brought back here. Removed people and packing items can't.</p>
+        {failed && <div role="alert" className="space-y-2 text-sm text-red-800"><p>Couldn't load deleted items.</p><Btn onClick={() => { setFailed(false); setTries(tries + 1); }}>Try again</Btn></div>}
+        {!failed && !items && <p role="status" className="text-sm text-slate-500">Loading…</p>}
+        {items?.length === 0 && <p className="text-sm text-slate-500">Nothing has been deleted.</p>}
+        {items && items.length > 0 && (
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {items.map((i) => (
+              <li key={i.id} className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium break-words">{i.title}</p>
+                  <p className="text-xs text-slate-500">{i.kind === 'event' ? 'Event' : 'Task'}{i.date && ` · ${formatDay(i.date)}`}</p>
+                  <p className="text-xs text-slate-500">Deleted {new Date(i.deletedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+                </div>
+                <Btn disabled={busy !== null} aria-label={`Restore ${i.title}`} onClick={() => void restore(i)}><RotateCcw />Restore</Btn>
+              </li>
+            ))}
+          </ul>
+        )}
       </SheetBody>
     </Sheet>
   );

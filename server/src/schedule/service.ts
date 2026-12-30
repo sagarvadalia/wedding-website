@@ -4,9 +4,9 @@ import ScheduleEvent, { type IScheduleEvent } from '../models/ScheduleEvent.js';
 import ScheduleTask, { type IScheduleTask } from '../models/ScheduleTask.js';
 import SchedulePerson, { type ISchedulePerson } from '../models/SchedulePerson.js';
 import PujaItem, { type IPujaItem } from '../models/PujaItem.js';
-import type { CreateEventBody, CreateTaskBody, MoveBody, UpdateEventBody, UpdatePersonBody, UpdatePujaBody, UpdateTaskBody } from '../schemas/schedule.js';
+import type { CreateEventBody, CreatePujaBody, CreateTaskBody, MoveBody, UpdateEventBody, UpdatePersonBody, UpdatePujaBody, UpdateTaskBody } from '../schemas/schedule.js';
 import { HttpError } from '../utils/errors.js';
-import { MINUTES_PER_DAY, PERSON_COLOR_COUNT, eventTimingError, normalizeTiming, personKey, shiftTiming, taskTimingError, type PujaList } from './domain.js';
+import { MINUTES_PER_DAY, PERSON_COLOR_COUNT, eventTimingError, normalizeTask, personKey, shiftTiming, taskTimingError } from './domain.js';
 import { ensureScheduleSeeded, isDuplicateKey } from './seed.js';
 
 type Doc<T> = T & { _id: Types.ObjectId };
@@ -38,6 +38,9 @@ function toTask(t: Doc<IScheduleTask>) {
     assigneeIds: ids(t.assigneeIds),
     eventId: t.eventId ? String(t.eventId) : null,
     date: t.date ?? null,
+    dueDate: t.dueDate ?? null,
+    waitingOn: t.waitingOn ?? '',
+    followUpDate: t.followUpDate ?? null,
     startMin: t.startMin ?? null,
     endMin: t.endMin ?? null,
     location: t.location ?? '',
@@ -56,7 +59,7 @@ function toPerson(p: Doc<ISchedulePerson>) {
 }
 
 function toPuja(p: Doc<IPujaItem>) {
-  return { id: String(p._id), list: p.list, item: p.item, priestConfirmed: p.priestConfirmed ?? false, packed: p.packed ?? false, ownerId: p.ownerId ? String(p.ownerId) : null };
+  return { id: String(p._id), list: p.list, item: p.item, bag: p.bag ?? '', priestConfirmed: p.priestConfirmed ?? false, packed: p.packed ?? false, ownerId: p.ownerId ? String(p.ownerId) : null };
 }
 
 const revisionFilter = (revision: number) => (revision === 0 ? { $in: [0, null] } : revision);
@@ -98,6 +101,27 @@ export async function loadSchedule() {
   };
 }
 
+const DETACHED_RESET = { detachedFrom: null, detachedInheritedTime: false, detachedDueDate: null };
+
+export async function loadDeleted() {
+  const gone = { deletedAt: { $ne: null } };
+  const [events, tasks] = await Promise.all([
+    ScheduleEvent.find(gone).sort({ deletedAt: -1 }).limit(100).lean(),
+    ScheduleTask.find(gone).sort({ deletedAt: -1 }).limit(100).lean(),
+  ]);
+  const linked = await ScheduleEvent.find({ _id: { $in: tasks.flatMap((t) => t.eventId ?? []) } }).select('date').lean();
+  const dayOf = new Map(linked.map((e) => [String(e._id), e.date]));
+  const items = [
+    ...events.map((e) => ({ kind: 'event', id: String(e._id), title: e.title, date: e.date, deletedAt: e.deletedAt?.toISOString() ?? '' })),
+    ...tasks.map((t) => ({
+      kind: 'task', id: String(t._id), title: t.title,
+      date: t.dueDate ?? t.date ?? dayOf.get(String(t.eventId)) ?? null,
+      deletedAt: t.deletedAt?.toISOString() ?? '',
+    })),
+  ];
+  return { items: items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)).slice(0, 100) };
+}
+
 /* ---------- Events ---------- */
 
 export async function createEvent({ id, ...fields }: CreateEventBody) {
@@ -127,7 +151,7 @@ export async function updateEvent(id: string, { revision, ...fields }: UpdateEve
 
 async function shiftLinkedTasks(id: string, delta: number) {
   if (delta === 0) return [];
-  const linked = await ScheduleTask.find({ eventId: id, startMin: { $ne: null } }).lean();
+  const linked = await ScheduleTask.find({ eventId: id, dueDate: null, startMin: { $ne: null } }).lean();
   const moved = await Promise.all(linked.map((t) => ScheduleTask.findOneAndUpdate(
     { _id: t._id },
     { $set: shiftTiming(t.startMin ?? 0, t.endMin ?? null, delta), $inc: { revision: 1 } },
@@ -155,8 +179,15 @@ export async function moveItems({ events, tasks }: MoveBody) {
   for (const m of tasks) {
     const before = found(taskById.get(m.id) ?? null, 'Task');
     if ((before.revision ?? 0) !== m.revision) throw stale('schedule');
-    if (before.eventId) throw new HttpError(400, 'Linked tasks move with their event');
-    const problem = taskTimingError({ eventId: null, date: before.date ?? null, startMin: m.startMin, endMin: m.endMin });
+    if (before.eventId && !before.dueDate) throw new HttpError(400, 'Linked tasks move with their event');
+    // A linked task with its own due date keeps that day, so its time is checked against the due date.
+    const problem = taskTimingError({
+      eventId: before.eventId ? String(before.eventId) : null,
+      date: before.date ?? null,
+      dueDate: before.dueDate ?? null,
+      startMin: m.startMin,
+      endMin: m.endMin,
+    });
     if (problem) throw new HttpError(400, `${before.title}: ${problem}`);
   }
 
@@ -171,7 +202,7 @@ export async function moveItems({ events, tasks }: MoveBody) {
   const movedTasks = await Promise.all(tasks.map(async (m) => {
     const after = await ScheduleTask.findOneAndUpdate(
       { _id: m.id, ...LIVE, revision: m.revision },
-      { $set: { startMin: m.startMin, endMin: m.endMin, detachedFrom: null, detachedInheritedTime: false, revision: m.revision + 1 } }, AFTER,
+      { $set: { startMin: m.startMin, endMin: m.endMin, ...DETACHED_RESET, revision: m.revision + 1 } }, AFTER,
     ).lean();
     if (!after) throw stale('schedule');
     return toTask(after);
@@ -186,6 +217,12 @@ export async function deleteEvent(id: string) {
 
   const linked = await ScheduleTask.find({ eventId: id }).lean();
   const detached = await Promise.all(linked.map((t) => {
+    if (t.dueDate) {
+      return ScheduleTask.findOneAndUpdate({ _id: t._id }, {
+        $set: { eventId: null, date: t.dueDate, dueDate: null, detachedFrom: event._id, detachedInheritedTime: false, detachedDueDate: t.dueDate },
+        $inc: { revision: 1 },
+      }, AFTER).lean();
+    }
     const inherited = t.startMin === null || t.startMin === undefined;
     const timing = shiftTiming(
       inherited ? event.startMin : (t.startMin ?? event.startMin),
@@ -217,8 +254,8 @@ export async function restoreEvent(id: string) {
     $set: {
       eventId: event._id,
       date: null,
-      detachedFrom: null,
-      detachedInheritedTime: false,
+      dueDate: t.detachedDueDate ?? null,
+      ...DETACHED_RESET,
       ...(t.detachedInheritedTime ? { startMin: null, endMin: null } : {}),
     },
     $inc: { revision: 1 },
@@ -233,7 +270,7 @@ export async function createTask({ id, ...fields }: CreateTaskBody) {
   if (existing) return toTask(existing);
   await Promise.all([assertAssignees(fields.assigneeIds), assertEvent(fields.eventId)]);
   try {
-    const created = await ScheduleTask.create({ _id: id, ...fields, ...normalizeTiming(fields) });
+    const created = await ScheduleTask.create({ _id: id, ...normalizeTask(fields) });
     return toTask(created.toObject());
   } catch (err) {
     if (!isDuplicateKey(err)) throw err;
@@ -245,7 +282,7 @@ export async function updateTask(id: string, { revision, ...fields }: UpdateTask
   await Promise.all([assertAssignees(fields.assigneeIds), assertEvent(fields.eventId)]);
   const task = await ScheduleTask.findOneAndUpdate(
     { _id: id, ...LIVE, revision },
-    { $set: { ...fields, ...normalizeTiming(fields), detachedFrom: null, detachedInheritedTime: false, revision: revision + 1 } },
+    { $set: { ...normalizeTask(fields), ...DETACHED_RESET, revision: revision + 1 } },
     AFTER,
   ).lean();
   if (task) return toTask(task);
@@ -373,18 +410,20 @@ export async function loadPersonalSchedule(token: string) {
       tentative: e.tentative ?? false,
     })),
     fullSchedule: person.seesFullSchedule ?? false,
-    pujaItems: puja.map((p) => ({ id: String(p._id), list: p.list, item: p.item, packed: p.packed ?? false })),
+    pujaItems: puja.map((p) => ({ id: String(p._id), list: p.list, item: p.item, bag: p.bag ?? '', packed: p.packed ?? false })),
     contacts: contacts.map((c) => ({ id: String(c._id), name: c.name, role: c.role ?? '', phone: c.phone })),
     tasks: tasks.map((t) => {
       const event = t.eventId ? eventsById.get(String(t.eventId)) : undefined;
-      const inherited = event !== undefined && (t.startMin ?? null) === null;
+      const follows = event !== undefined && !t.dueDate;
+      const inherited = follows && (t.startMin ?? null) === null;
       return {
         id: String(t._id),
         title: t.title,
-        date: event?.date ?? t.date ?? null,
-        startMin: inherited ? event.startMin : (t.startMin ?? null),
-        endMin: inherited ? event.endMin : (t.endMin ?? null),
-        location: t.location ? t.location : (event?.location ?? ''),
+        date: (follows ? event.date : t.dueDate ?? t.date) ?? null,
+        startMin: inherited && event ? event.startMin : (t.startMin ?? null),
+        endMin: inherited && event ? event.endMin : (t.endMin ?? null),
+        location: t.location ? t.location : (follows ? event?.location ?? '' : ''),
+        waitingOn: t.waitingOn ?? '',
         notes: t.notes ?? '',
         done: t.done ?? false,
         eventTitle: event?.title ?? '',
@@ -408,7 +447,8 @@ export async function setPersonalPujaPacked(token: string, itemId: string, packe
 
 /* ---------- Puja ---------- */
 
-export async function createPujaItem(body: { list: PujaList; item: string }) {
+export async function createPujaItem(body: CreatePujaBody) {
+  if (body.ownerId) await assertAssignees([body.ownerId]);
   const last = await PujaItem.findOne().sort({ sortOrder: -1 }).lean();
   return toPuja((await PujaItem.create({ ...body, sortOrder: (last?.sortOrder ?? -1) + 1 })).toObject());
 }
@@ -419,9 +459,15 @@ export async function updatePujaItem(id: string, change: UpdatePujaBody) {
 }
 
 /** Assigns every item on a list that nobody is bringing yet. */
-export async function assignPujaList(list: PujaList, ownerId: string) {
+export async function assignPujaList(list: string, ownerId: string) {
   await assertAssignees([ownerId]);
   await PujaItem.updateMany({ list, ownerId: null }, { $set: { ownerId } });
+  return { items: (await PujaItem.find({ list }).sort({ sortOrder: 1, _id: 1 }).lean()).map(toPuja) };
+}
+
+/** Puts every item on a list that has no bag yet into one. */
+export async function bagPujaList(list: string, bag: string) {
+  await PujaItem.updateMany({ list, bag: { $in: ['', null] } }, { $set: { bag } });
   return { items: (await PujaItem.find({ list }).sort({ sortOrder: 1, _id: 1 }).lean()).map(toPuja) };
 }
 

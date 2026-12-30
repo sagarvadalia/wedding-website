@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crossings, describeFit, liveStatus, markersFor, rowMinute, rowWindow, shortTitle, timingBoundaries, timingsFor, timingsTouching, windowAt, withMarkers } from '../client/src/features/schedule/auspicious';
-import { dayText, itineraryText, toCsv } from '../client/src/features/schedule/export';
+import { dayText, itineraryText, nudgeText, toCsv } from '../client/src/features/schedule/export';
 import { NO_FILTERS, buildAgenda, buildGrid, emptyEvent, emptyTask, findConflicts, indexById, resolveAll } from '../client/src/features/schedule/model';
-import { dayHighlights, findRuns, isLate, liveView, planShift, toMoveSet, whatsappUrl } from '../client/src/features/schedule/planning';
+import { dayHighlights, findRuns, groupByBag, needsFollowUp, nudgeList, packingLists, isLate, liveView, planShift, toMoveSet, whatsappUrl } from '../client/src/features/schedule/planning';
 import { parseList, parseQuickAdd } from '../client/src/features/schedule/quickAdd';
 import { createScheduleStore, type ScheduleApi } from '../client/src/features/schedule/store';
 import { formatRange, moveStart, resolveEnd, venueNow } from '../client/src/features/schedule/time';
@@ -110,7 +110,7 @@ function fakeApi(initial: ScheduleData, overrides: Partial<ScheduleApi>): Schedu
     createEvent: no, updateEvent: no, deleteEvent: no, restoreEvent: no,
     createTask: no, updateTask: no, setDone: no, deleteTask: no, restoreTask: no,
     createPerson: no, updatePerson: no, move: no, assign: no, assignPuja: no, deletePerson: no, issueLink: no, revokeLink: no,
-    createPuja: no, updatePuja: no, deletePuja: no,
+    createPuja: no, loadDeleted: no, bagPuja: no, updatePuja: no, deletePuja: no,
     ...overrides,
   };
 }
@@ -267,4 +267,47 @@ test('a shift can be undone', async () => {
   store.getState().toast?.undo?.();
   await flush();
   assert.deepEqual(calls, [[615, 0], [600, 1]]);
+});
+
+test('a linked task can have its own due date', () => {
+  const d = data([ev('e', { location: 'Beach', assigneeIds: ['g'] })], [tk('t', { eventId: 'e', dueDate: '2027-02-01', startMin: 600, endMin: 660, assigneeIds: ['g'] })]);
+  const [r] = resolveAll(d);
+  assert.deepEqual([r.date, r.event?.id, r.location], ['2027-02-01', 'e', '']);
+  assert.equal(buildAgenda('2027-02-01', d.events, [r], NO_FILTERS, people).periods[0].slots[0].tasks.length, 1);
+  assert.equal(planShift('2027-02-01', d.events, [r], { from: 0, until: null, delta: 15, useBuffers: false, includeTasks: true }).length, 1);
+});
+
+test('follow-ups and nudges', () => {
+  const now = { date: '2027-02-01', min: 600 };
+  const w = tk('w', { date: '2027-02-02', assigneeIds: ['b'], waitingOn: 'Priest', followUpDate: '2027-02-01' });
+  assert.ok(needsFollowUp(w, now));
+  assert.ok(!needsFollowUp({ ...w, followUpDate: '2027-02-02' }, now));
+  const list = nudgeList([grace, binal], resolveAll(data([], [w, tk('soon', { date: '2027-02-08', assigneeIds: ['g'] }), tk('far', { date: '2027-02-09', assigneeIds: ['g'] })])), now);
+  assert.deepEqual(list.map((n) => [n.person.id, n.tasks.map((r) => r.task.id)]), [['g', ['soon']]]);
+  assert.match(nudgeText(grace, list[0].tasks, 'https://x'), /• soon \(Mon, Feb 8\)[\s\S]*https:\/\/x/);
+});
+
+test('packing lists and bags', () => {
+  const item = (id: string, list: string, bag: string) => ({ id, list, bag, item: id, priestConfirmed: false, packed: false, ownerId: null });
+  const items = [item('a', 'Wedding', ''), item('b', 'Decor', 'Suitcase')];
+  assert.deepEqual(packingLists(items), ['Decor', 'Graha Shanti', 'Wedding']);
+  assert.deepEqual(groupByBag(items).map((g) => g.bag), ['Suitcase', 'No bag yet']);
+});
+
+test('offline fallback is read-only and recovers', async () => {
+  let online = false;
+  const d = data([], [tk('t')]);
+  let saved = { data: d, savedAt: 5 };
+  const store = createScheduleStore(fakeApi(d, { load: async () => { if (!online) throw new Error('down'); return d; } }), errors,
+    { read: () => saved, write: (x, savedAt) => { saved = { data: x, savedAt }; } });
+  await store.refresh();
+  assert.equal(store.getState().offlineSince, 5);
+  store.toggleTask('t');
+  await flush();
+  assert.equal(store.getState().data?.tasks[0].done, false);
+  assert.match(store.getState().toast?.message ?? '', /offline/);
+  online = true;
+  await store.refresh();
+  assert.equal(store.getState().offlineSince, null);
+  assert.ok(saved.savedAt > 5);
 });

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, MapPin, Phone, Printer, Users } from 'lucide-react';
+import { CalendarDays, Hourglass, MapPin, Phone, Printer, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { groupByDay, progress } from '@/features/schedule/model';
 import { cachePersonalSchedule, cachedPersonalSchedule, capturePersonalToken, forgetPersonalToken } from '@/features/schedule/personalLink';
-import { isLate } from '@/features/schedule/planning';
+import { isLate, packingLists } from '@/features/schedule/planning';
+import { enableOffline } from '@/features/schedule/offline';
 import { useVenueClock } from '@/features/schedule/useLiveMinute';
 import { TimingsStrip } from '@/features/schedule/Timings';
 import { absoluteMinute, formatDay, formatDuration, formatRange } from '@/features/schedule/time';
@@ -30,11 +31,12 @@ async function request<T>(token: string, path: string, body?: unknown): Promise<
 
 type Entry = { date: string | null; startMin: number | null } & ({ task: PersonalTask; event?: never } | { event: PersonalEvent; task?: never });
 
-function Meta({ time, location, event, withNames, late }: { time: string; location: string; event?: string; withNames?: string[]; late?: boolean }) {
+function Meta({ time, location, event, withNames, late, waitingOn }: { time: string; location: string; event?: string; withNames?: string[]; late?: boolean; waitingOn?: string }) {
   return (
     <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-slate-600">
       {time && <span className="font-semibold text-slate-800">{time}</span>}
       {late && <span className="font-semibold text-red-700">Overdue</span>}
+      {waitingOn && <span className="inline-flex items-center gap-1 font-medium text-slate-700"><Hourglass className="size-3.5" aria-hidden />Waiting on {waitingOn}</span>}
       {location && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{location}</span>}
       {event && <span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5" aria-hidden />{event}</span>}
       {withNames && withNames.length > 0 && <span className="inline-flex items-center gap-1"><Users className="size-3.5" aria-hidden />with {withNames.join(', ')}</span>}
@@ -86,10 +88,23 @@ export function MyTasksPage() {
   useEffect(() => {
     const tick = () => { if (document.visibilityState === 'visible') void load(); };
     void Promise.resolve().then(load);
+    if (token) enableOffline();
+    const slow = setTimeout(() => {
+      const saved = cachedPersonalSchedule();
+      if (saved) { setSchedule((s) => s ?? saved); setStatus((s) => (s === 'loading' ? 'ready' : s)); }
+    }, 4000);
     const timer = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
-  }, [load]);
+    window.addEventListener('online', tick);
+    window.addEventListener('offline', tick);
+    return () => {
+      clearTimeout(slow);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('online', tick);
+      window.removeEventListener('offline', tick);
+    };
+  }, [load, token]);
 
   const mark = (id: string, done: boolean) =>
     setSchedule((s) => s && { ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, done } : t)) });
@@ -98,7 +113,7 @@ export function MyTasksPage() {
     setSchedule((s) => s && { ...s, pujaItems: s.pujaItems.map((i) => (i.id === id ? { ...i, packed } : i)) });
 
   async function save(id: string, path: string, body: object, apply: (on: boolean) => void, on: boolean) {
-    if (!token || pending.current.has(id)) return;
+    if (!token || offline || pending.current.has(id)) return;
     pending.current.add(id);
     writes.current++;
     setNotice('');
@@ -179,7 +194,7 @@ export function MyTasksPage() {
         </div>
       )}
 
-      {offline && <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">You're offline. This is the last version you loaded.</p>}
+      {offline && <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">You're offline. This is the last version you loaded, and changes won't save until you reconnect.</p>}
       {notice && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{notice}</p>}
 
       {upNext?.date && (
@@ -209,10 +224,10 @@ export function MyTasksPage() {
               </li>
             ) : (
               <li key={entry.task.id} className="flex items-start gap-4 px-4 py-3.5 break-inside-avoid">
-                <CheckCircle large checked={entry.task.done} label={entry.task.title} onToggle={() => void toggle(entry.task)} />
+                <CheckCircle large disabled={offline} checked={entry.task.done} label={entry.task.title} onToggle={() => void toggle(entry.task)} />
                 <div className="min-w-0 flex-1">
                   <p className={cn('text-base leading-7 font-medium break-words', entry.task.done && 'text-slate-400 line-through')}>{entry.task.title}</p>
-                  <Meta time={entry.task.startMin === null ? '' : formatRange(entry.task.startMin, entry.task.endMin)} location={entry.task.location} event={entry.task.eventTitle} withNames={entry.task.withNames} late={isLate(entry.task, entry.task.done, now)} />
+                  <Meta time={entry.task.startMin === null ? '' : formatRange(entry.task.startMin, entry.task.endMin)} location={entry.task.location} event={entry.task.eventTitle} withNames={entry.task.withNames} late={isLate(entry.task, entry.task.done, now)} waitingOn={entry.task.done ? '' : entry.task.waitingOn} />
                   {entry.task.notes && <p className="mt-1.5 text-sm whitespace-pre-line text-slate-700">{entry.task.notes}</p>}
                 </div>
               </li>
@@ -222,15 +237,15 @@ export function MyTasksPage() {
       ))}
       {schedule.pujaItems.length > 0 && (
         <section>
-          <h2 className="mb-2 font-body text-base font-semibold text-ocean-deep">Puja items to bring <span className="font-normal text-slate-500">· {packed} of {schedule.pujaItems.length} packed</span></h2>
-          {[...new Set(schedule.pujaItems.map((i) => i.list))].map((list) => (
+          <h2 className="mb-2 font-body text-base font-semibold text-ocean-deep">Things to bring <span className="font-normal text-slate-500">· {packed} of {schedule.pujaItems.length} packed</span></h2>
+          {packingLists(schedule.pujaItems).filter((list) => schedule.pujaItems.some((i) => i.list === list)).map((list) => (
             <div key={list} className="mb-3">
               <h3 className="mb-1 font-body text-sm font-medium text-slate-600">{list}</h3>
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                 {schedule.pujaItems.filter((i) => i.list === list && !(hideDone && i.packed)).map((i) => (
                   <li key={i.id} className="flex items-center gap-4 px-4 py-3 break-inside-avoid">
-                    <CheckCircle large checked={i.packed} label={i.item} onToggle={() => void save(i.id, `/puja-items/${i.id}/packed`, { packed: !i.packed }, (on) => markPacked(i.id, on), !i.packed)} />
-                    <span className={cn('min-w-0 flex-1 break-words', i.packed && 'text-slate-400 line-through')}>{i.item}</span>
+                    <CheckCircle large disabled={offline} checked={i.packed} label={i.item} onToggle={() => void save(i.id, `/puja-items/${i.id}/packed`, { packed: !i.packed }, (on) => markPacked(i.id, on), !i.packed)} />
+                    <span className="min-w-0 flex-1 break-words"><span className={cn(i.packed && 'text-slate-400 line-through')}>{i.item}</span>{i.bag && <span className="block text-sm text-slate-500">{i.bag}</span>}</span>
                   </li>
                 ))}
               </ul>

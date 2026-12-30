@@ -1,7 +1,9 @@
 import { NATURE_LABEL, crossings, natureOf, timingRange, timingsFor } from './auspicious';
 import { useSchedule } from './context';
 import { groupByDay, itemsFor, type Item } from './model';
+import { packingLists } from './planning';
 import { formatDay, formatRange } from './time';
+import { isPujaList } from './types';
 
 export type PrintScope = { kind: 'day'; day: string } | { kind: 'all' } | { kind: 'person'; personId: string } | { kind: 'puja' };
 
@@ -12,15 +14,15 @@ export function PrintView({ scope }: { scope: PrintScope }) {
   if (scope.kind === 'puja') {
     return (
       <div className="hidden text-sm text-black print:block">
-        <h1 className="mb-4 text-2xl">Puja items</h1>
-        {[...new Set(data.pujaItems.map((i) => i.list))].map((list) => (
+        <h1 className="mb-4 text-2xl">Packing list</h1>
+        {packingLists(data.pujaItems).filter((list) => data.pujaItems.some((i) => i.list === list)).map((list) => (
           <section key={list} className="mb-4">
             <h2 className="mb-1 text-lg">{list}</h2>
             <table className="w-full text-left">
-              <thead><tr className="border-b border-black"><th>Item</th><th className="w-28">Confirmed</th><th className="w-24">Packed</th><th className="w-40">Brought by</th></tr></thead>
+              <thead><tr className="border-b border-black"><th>Item</th>{isPujaList(list) && <th className="w-24">Confirmed</th>}<th className="w-20">Packed</th><th className="w-36">Brought by</th><th className="w-36">Bag</th></tr></thead>
               <tbody>
                 {data.pujaItems.filter((i) => i.list === list).map((i) => (
-                  <tr key={i.id} className="border-b border-gray-300 break-inside-avoid"><td className="py-0.5">{i.item}</td><td>{i.priestConfirmed ? '☑' : '☐'}</td><td>{i.packed ? '☑' : '☐'}</td><td>{i.ownerId && names([i.ownerId])}</td></tr>
+                  <tr key={i.id} className="border-b border-gray-300 break-inside-avoid"><td className="py-0.5">{i.item}</td>{isPujaList(list) && <td>{i.priestConfirmed ? '☑' : '☐'}</td>}<td>{i.packed ? '☑' : '☐'}</td><td>{i.ownerId && names([i.ownerId])}</td><td>{i.bag}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -84,6 +86,7 @@ export function PrintView({ scope }: { scope: PrintScope }) {
                     <td className="py-1 pr-2">
                       <span className={isEvent ? 'font-bold' : ''}>{item.kind === 'task' && (item.resolved.task.done ? '☑ ' : '☐ ')}{src.title}{item.kind === 'event' && item.event.tentative && ' (to confirm)'}</span>
                       {item.kind === 'task' && item.resolved.event && ` (${item.resolved.event.title})`}
+                      {item.kind === 'task' && !item.resolved.task.done && item.resolved.task.waitingOn && ` · Waiting on ${item.resolved.task.waitingOn}`}
                       {place && ` · ${place}`}
                       {item.kind === 'event' && item.event.category === 'Ritual' && crossings(item.date, item.startMin, item.endMin).map((c) => <div key={c.text} className="italic">{c.text}</div>)}
                       {notes && <div className="whitespace-pre-line text-gray-700">{notes}</div>}

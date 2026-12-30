@@ -7,17 +7,17 @@ import { QuickAdd } from './QuickAddBar';
 import { TaskRow } from './rows';
 import { formatDay } from './time';
 import { TimingsStrip } from './Timings';
-import { isLate } from './planning';
+import { isLate, isWaiting } from './planning';
 import { Btn, Empty, PersonSelect } from './ui';
 
-const STATUSES = [{ key: 'open', label: 'Open' }, { key: 'done', label: 'Done' }, { key: 'all', label: 'All' }, { key: 'late', label: 'Overdue' }, { key: 'conflicts', label: 'Overlaps' }] as const;
+const STATUSES = [{ key: 'open', label: 'Open' }, { key: 'done', label: 'Done' }, { key: 'all', label: 'All' }, { key: 'late', label: 'Overdue' }, { key: 'waiting', label: 'Waiting' }, { key: 'conflicts', label: 'Overlaps' }] as const;
 
-export function TasksView({ initialWho = '' }: { initialWho?: string }) {
+export function TasksView({ initialWho = '', initialStatus = 'open' }: { initialWho?: string; initialStatus?: 'open' | 'waiting' }) {
   const { data, tasks, people, days, conflicts, now, store } = useSchedule();
   const [query, setQuery] = useState('');
   const [who, setWho] = useState(initialWho);
   const [when, setWhen] = useState('');
-  const [status, setStatus] = useState<(typeof STATUSES)[number]['key']>('open');
+  const [status, setStatus] = useState<(typeof STATUSES)[number]['key']>(initialStatus);
   const [groupBy, setGroupBy] = useState<'day' | 'person'>('day');
 
   const personId = people.has(who) ? who : null;
@@ -25,6 +25,7 @@ export function TasksView({ initialWho = '' }: { initialWho?: string }) {
     if (status === 'open' && r.task.done) return false;
     if (status === 'done' && !r.task.done) return false;
     if (status === 'late' && !isLate(r, r.task.done, now)) return false;
+    if (status === 'waiting' && !isWaiting(r.task)) return false;
     if (status === 'conflicts' && !conflicts.has(r.task.id)) return false;
     if (who === UNASSIGNED && r.task.assigneeIds.length > 0) return false;
     if (when === 'none' ? r.date !== null : when && r.date !== when) return false;

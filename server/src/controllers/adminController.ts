@@ -5,6 +5,7 @@ import Group from '../models/Group.js';
 import { getRsvpByDate } from '../config.js';
 import { sendRsvpReminder, sendTravelReminder } from '../services/emailService.js';
 import { loggers, enrichWideEvent } from '../utils/logger.js';
+import { seatingSchema } from '../schemas/admin.js';
 
 const log = loggers.app;
 
@@ -145,6 +146,12 @@ export const updateGuest = async (req: Request, res: Response): Promise<void> =>
     log.error({ err: error }, 'Update guest error');
     res.status(500).json({ error: 'Failed to update guest' });
   }
+};
+
+export const setGuestTable = async (req: Request, res: Response): Promise<void> => {
+  const { guestIds, table } = seatingSchema.parse(req.body);
+  await Guest.updateMany({ _id: { $in: guestIds } }, { $set: { table } });
+  res.json({ success: true, table });
 };
 
 export const deleteGuest = async (req: Request, res: Response): Promise<void> => {

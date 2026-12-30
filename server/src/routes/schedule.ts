@@ -29,6 +29,8 @@ const admin = adminScheduleRouter;
 
 admin.get('/', handle('load', () => service.loadSchedule()));
 
+admin.get('/deleted', handle('deleted', () => service.loadDeleted()));
+
 admin.post('/move', handle('move', (req) => service.moveItems(parse(schemas.moveSchemaBody, req.body))));
 admin.post('/tasks/assign', handle('task.assign', (req) => {
   const { taskIds, personId } = parse(schemas.assignSchema, req.body);
@@ -56,6 +58,10 @@ admin.post('/puja-items', handle('puja.create', (req) => service.createPujaItem(
 admin.put('/puja-items/owner', handle('puja.owner', (req) => {
   const { list, ownerId } = parse(schemas.pujaOwnerSchema, req.body);
   return service.assignPujaList(list, ownerId);
+}));
+admin.put('/puja-items/bag', handle('puja.bag', (req) => {
+  const { list, bag } = parse(schemas.pujaBagSchema, req.body);
+  return service.bagPujaList(list, bag);
 }));
 admin.put('/puja-items/:id', handle('puja.update', (req) => service.updatePujaItem(idOf(req), parse(schemas.updatePujaSchema, req.body))));
 admin.delete('/puja-items/:id', handle('puja.delete', (req) => service.deletePujaItem(idOf(req))));

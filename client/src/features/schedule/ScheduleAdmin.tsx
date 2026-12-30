@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertTriangle, CalendarDays, Clock, Columns3, Copy, LayoutDashboard, Download, List, ListChecks, Plus, Printer, RefreshCw, Search, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock, Columns3, Copy, LayoutDashboard, Download, List, ListChecks, Plus, Printer, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, Users, WifiOff, X } from 'lucide-react';
 import type { Guest } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { timingsFor } from './auspicious';
@@ -14,7 +14,8 @@ import { useVenueClock } from './useLiveMinute';
 import { NO_FILTERS, allDays, emptyEvent, emptyTask, findConflicts, hasFilters, indexById, resolveAll, type Filters } from './model';
 import { PeopleView } from './PeopleView';
 import { PrintView, type PrintScope } from './PrintView';
-import { PujaView } from './PujaView';
+import { PackingView } from './PackingView';
+import { adminCache, enableOffline } from './offline';
 import { QuickAdd } from './QuickAddBar';
 import { createScheduleStore, type ScheduleStore, type Toast } from './store';
 import { TasksView } from './TasksView';
@@ -26,7 +27,7 @@ const VIEWS = [
   { key: 'day', label: 'Day', icon: CalendarDays },
   { key: 'people', label: 'People', icon: Users },
   { key: 'tasks', label: 'All tasks', icon: ListChecks },
-  { key: 'puja', label: 'Puja', icon: null },
+  { key: 'puja', label: 'Packing', icon: null },
 ] as const;
 type View = (typeof VIEWS)[number]['key'];
 
@@ -170,11 +171,12 @@ function download(name: string, csv: string) {
 }
 
 export function ScheduleAdmin({ guests }: { guests: Guest[] }) {
-  const [store] = useState(() => createScheduleStore(scheduleApi, { message: errorMessage, status: errorStatus }));
-  const { data, loadError, saving, refreshing, toast } = useSyncExternalStore(store.subscribe, store.getState);
+  const [store] = useState(() => createScheduleStore(scheduleApi, { message: errorMessage, status: errorStatus }, adminCache));
+  const { data, loadError, saving, refreshing, toast, offlineSince } = useSyncExternalStore(store.subscribe, store.getState);
   const [view, setView] = useState<View>(() => readUrl().view);
   const [day, setDay] = useState(() => readUrl().day);
   const [who, setWho] = useState('');
+  const [status, setStatus] = useState<'open' | 'waiting'>('open');
   const now = useVenueClock();
   useEffect(() => {
     const q = new URLSearchParams({ tab: 'schedule', view, ...(view === 'day' ? { day } : {}) });
@@ -186,10 +188,18 @@ export function ScheduleAdmin({ guests }: { guests: Guest[] }) {
 
   useEffect(() => {
     void store.refresh();
+    enableOffline();
     const tick = () => { if (document.visibilityState === 'visible') void store.refresh(true); };
     const timer = setInterval(tick, REFRESH_MS);
     document.addEventListener('visibilitychange', tick);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+    window.addEventListener('online', tick);
+    window.addEventListener('offline', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('online', tick);
+      window.removeEventListener('offline', tick);
+    };
   }, [store]);
 
   const openEditor = useCallback((value: Editor) => setEditor((prev) => ({ key: (prev?.key ?? 0) + 1, value })), []);
@@ -221,6 +231,7 @@ export function ScheduleAdmin({ guests }: { guests: Guest[] }) {
     if (d.view === 'day') setDay(d.day);
     if (d.view === 'people') setSelected(d.personId);
     setWho(d.view === 'tasks' ? d.who ?? '' : '');
+    setStatus(d.view === 'tasks' ? d.status ?? 'open' : 'open');
     setView(d.view);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -238,8 +249,8 @@ export function ScheduleAdmin({ guests }: { guests: Guest[] }) {
         <div className="flex flex-wrap items-center gap-2">
           <nav className="flex max-w-full gap-1 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-lg bg-slate-200/60 p-1" aria-label="Schedule views">
             {VIEWS.map(({ key, label, icon: Icon }) => (
-              <button key={key} type="button" aria-current={view === key ? 'page' : undefined} onClick={() => { setWho(''); setView(key); }}
-                className={cn('flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap sm:px-3', view === key ? 'bg-white text-ocean-deep shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+              <button key={key} type="button" aria-current={view === key ? 'page' : undefined} onClick={() => { setWho(''); setStatus('open'); setView(key); }}
+                className={cn('flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium whitespace-nowrap sm:px-3', view === key ? 'bg-white text-ocean-deep shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
                 {Icon && <Icon className="hidden size-4 sm:block" />}{label}
               </button>
             ))}
@@ -250,17 +261,25 @@ export function ScheduleAdmin({ guests }: { guests: Guest[] }) {
               <RefreshCw className={cn(refreshing && 'animate-spin')} />
             </Btn>
             <Btn tone="ghost" className="w-9 px-0" aria-label="Export CSV" title="Export CSV" onClick={() => download('wedding-schedule.csv', toCsv(context.data))}><Download /></Btn>
-            <PrintMenu onPrint={print} current={view === 'day' ? 'This day' : view === 'puja' ? 'Puja list' : personId ? 'This person' : null} />
+            <Btn tone="ghost" className="w-9 px-0" aria-label="Recently deleted" title="Recently deleted" onClick={() => openEditor({ kind: 'deleted' })}><Trash2 /></Btn>
+            <PrintMenu onPrint={print} current={view === 'day' ? 'This day' : view === 'puja' ? 'Packing list' : personId ? 'This person' : null} />
             <Btn tone="primary" className="max-sm:ml-auto" onClick={() => openEditor({ kind: 'task', existing: null, fields: emptyTask({ date: view === 'day' ? day : null, assigneeIds: personId ? [personId] : [] }) })}>
               <Plus />Task
             </Btn>
           </div>
         </div>
+        {offlineSince !== null && (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <WifiOff className="size-4 shrink-0" aria-hidden />
+            <p className="min-w-48 flex-1"><span className="font-semibold">Can't reach the server.</span> You're viewing a read-only copy saved {new Date(offlineSince).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</p>
+            <Btn disabled={refreshing} onClick={() => void store.refresh()}>{refreshing ? 'Trying…' : 'Try again'}</Btn>
+          </div>
+        )}
         {view === 'overview' && <OverviewView go={go} />}
         {view === 'day' && <DayScreen day={day} setDay={setDay} />}
         {view === 'people' && <PeopleView selected={selected} onSelect={setSelected} />}
-        {view === 'tasks' && <TasksView initialWho={who} />}
-        {view === 'puja' && <PujaView />}
+        {view === 'tasks' && <TasksView initialWho={who} initialStatus={status} />}
+        {view === 'puja' && <PackingView />}
         {editor && <EditorSheet key={editor.key} editor={editor.value} onClose={() => setEditor(null)} />}
         {toast && <ToastBar toast={toast} store={store} />}
       </div>

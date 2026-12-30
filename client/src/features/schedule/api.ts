@@ -1,7 +1,7 @@
 import axios from 'axios';
 import api from '@/lib/api';
 import type { ScheduleApi } from './store';
-import type { EventFields, Person, PujaItem, PujaList, TaskFields, ScheduleData, ScheduleEvent, ScheduleTask } from './types';
+import type { DeletedItem, EventFields, Person, PujaItem, PujaList, TaskFields, ScheduleData, ScheduleEvent, ScheduleTask } from './types';
 
 const base = '/admin/schedule';
 const TIMEOUT = { timeout: 20000 };
@@ -17,6 +17,8 @@ export const scheduleApi: ScheduleApi = {
   move: (moves) => send<{ events: ScheduleEvent[]; tasks: ScheduleTask[] }>('post', '/move', moves),
   assign: (taskIds, personId) => send<{ tasks: ScheduleTask[] }>('post', '/tasks/assign', { taskIds, personId }),
   assignPuja: (list, ownerId) => send<{ items: PujaItem[] }>('put', '/puja-items/owner', { list, ownerId }),
+  loadDeleted: () => send<{ items: DeletedItem[] }>('get', '/deleted'),
+  bagPuja: (list, bag) => send<{ items: PujaItem[] }>('put', '/puja-items/bag', { list, bag }),
   load: () => send<ScheduleData>('get', ''),
   createEvent: (id: string, f: EventFields) => send<ScheduleEvent>('post', '/events', { id, ...f }),
   updateEvent: (id: string, revision: number, f: EventFields) => send<EventChange>('put', `/events/${id}`, { revision, ...f }),
@@ -32,7 +34,7 @@ export const scheduleApi: ScheduleApi = {
   deletePerson: (id: string) => send<unknown>('delete', `/people/${id}`),
   issueLink: (id: string) => send<Person>('post', `/people/${id}/link`),
   revokeLink: (id: string) => send<Person>('delete', `/people/${id}/link`),
-  createPuja: (list: PujaList, item: string) => send<PujaItem>('post', '/puja-items', { list, item }),
+  createPuja: (list: PujaList, item: string, extra) => send<PujaItem>('post', '/puja-items', { list, item, ...extra }),
   updatePuja: (id, change) => send<PujaItem>('put', `/puja-items/${id}`, change),
   deletePuja: (id: string) => send<unknown>('delete', `/puja-items/${id}`),
 };

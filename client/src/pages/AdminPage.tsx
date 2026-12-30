@@ -40,6 +40,8 @@ import {
 } from 'lucide-react';
 import { ScheduleAdmin } from '@/features/schedule/ScheduleAdmin';
 import { hasLiveAdminSession } from '@/lib/adminSession';
+import { clearAdminCache, enableOffline } from '@/features/schedule/offline';
+import { SeatingAdmin } from '@/pages/admin/SeatingAdmin';
 import {
   DEFAULT_GUEST_TABLE_FILTERS,
   DEFAULT_GUEST_TABLE_SORT,
@@ -52,8 +54,8 @@ import {
   type GuestTableSort,
 } from '@/pages/admin/guestTable';
 
-type Tab = 'guests' | 'groups' | 'stats' | 'schedule';
-const TABS: Tab[] = ['guests', 'groups', 'stats', 'schedule'];
+type Tab = 'guests' | 'groups' | 'stats' | 'schedule' | 'seating';
+const TABS: Tab[] = ['guests', 'groups', 'stats', 'schedule', 'seating'];
 const tabFromUrl = (): Tab => TABS.find((t) => t === new URLSearchParams(window.location.search).get('tab')) ?? 'stats';
 
 export function AdminPage() {
@@ -181,6 +183,7 @@ export function AdminPage() {
       console.error('Failed to fetch data:', error);
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         localStorage.removeItem('adminToken');
+        clearAdminCache();
         setIsAuthenticated(false);
       }
     } finally {
@@ -191,6 +194,7 @@ export function AdminPage() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchData();
+      enableOffline();
     }
   }, [isAuthenticated]);
 
@@ -572,6 +576,7 @@ export function AdminPage() {
               variant="outline"
               onClick={() => {
                 localStorage.removeItem('adminToken');
+                clearAdminCache();
                 setIsAuthenticated(false);
               }}
               className="text-sand-pearl border-sand-pearl/50 hover:bg-sand-pearl/10"
@@ -583,7 +588,7 @@ export function AdminPage() {
       </div>
 
       <div className="max-w-7xl mx-auto p-4 md:p-8 print:p-0">
-        <div className="flex flex-wrap gap-2 mb-4 md:mb-6 print:hidden">
+        <div className="flex flex-wrap gap-2 mb-4 md:mb-6 max-sm:gap-1.5 max-sm:[&>button]:px-2.5 print:hidden">
           <Button
             variant={tab === 'stats' ? 'gold' : 'outline'}
             onClick={() => setTab('stats')}
@@ -608,21 +613,34 @@ export function AdminPage() {
           >
             Schedule
           </Button>
+          <Button
+            variant={tab === 'seating' ? 'gold' : 'outline'}
+            onClick={() => setTab('seating')}
+          >
+            Seating
+          </Button>
           {tab !== 'schedule' && (
             <>
               <Button variant="outline" onClick={fetchData} disabled={isLoading}>
                 <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
-              <Button variant="outline" onClick={exportToCsv}>
-                <Download className="w-4 h-4 mr-2" />
-                Export CSV
-              </Button>
+              {tab !== 'seating' && (
+                <Button variant="outline" onClick={exportToCsv}>
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              )}
             </>
           )}
         </div>
 
         {tab === 'schedule' && <ScheduleAdmin guests={guests} />}
+
+        {tab === 'seating' && (
+          <SeatingAdmin guests={guests} loading={isLoading}
+            onChange={(ids, table) => setGuests((list) => list.map((g) => (ids.includes(g._id) ? { ...g, table } : g)))} />
+        )}
 
         {tab === 'stats' && stats && (
           <motion.div

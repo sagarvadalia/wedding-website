@@ -1,7 +1,7 @@
 import { natureOf, shortTitle, timingsTouching, windowAt } from './auspicious';
-import type { ResolvedTask } from './model';
+import { followsEvent, type ResolvedTask } from './model';
 import { DAY, MAX_MINUTE, absoluteMinute } from './time';
-import type { MoveSet, ScheduleEvent } from './types';
+import { PUJA_LISTS, type MoveSet, type Person, type PujaItem, type ScheduleEvent, type ScheduleTask } from './types';
 
 export interface Clock { date: string; min: number }
 interface When { date: string | null; startMin: number | null; endMin: number | null }
@@ -103,7 +103,7 @@ export function planShift(date: string, events: ScheduleEvent[], tasks: Resolved
 
   if (o.includeTasks) {
     for (const r of tasks) {
-      if (r.date !== date || r.event || r.task.done || r.startMin === null || !inRange(r.startMin)) continue;
+      if (r.date !== date || followsEvent(r) || r.task.done || r.startMin === null || !inRange(r.startMin)) continue;
       const at = r.startMin;
       const shift = [...offsets].reverse().find((x) => x.at <= at)?.delta ?? o.delta;
       if (shift === 0) continue;
@@ -195,4 +195,34 @@ export function findRuns(events: ScheduleEvent[], min = 3): Map<string, Run> {
   }
   flush();
   return byEvent;
+}
+
+/* ---------- Follow-ups and nudges ---------- */
+
+export const isWaiting = (t: ScheduleTask) => !t.done && Boolean(t.waitingOn);
+export const needsFollowUp = (t: ScheduleTask, now: Clock) => isWaiting(t) && t.followUpDate !== null && t.followUpDate <= now.date;
+
+export const NUDGE_DAYS = 7;
+
+/** People with open tasks that are overdue or due in the next week. */
+export function nudgeList(people: Person[], tasks: ResolvedTask[], now: Clock) {
+  const due = tasks.filter((r) => !r.task.done && !isWaiting(r.task) && r.date !== null && daysUntil(r.date, now) <= NUDGE_DAYS);
+  return people
+    .map((person) => ({ person, tasks: due.filter((r) => r.task.assigneeIds.includes(person.id)) }))
+    .filter((n) => n.tasks.length > 0);
+}
+
+/* ---------- Packing ---------- */
+
+/** Custom lists first, then the puja lists. */
+export function packingLists(items: { list: string }[]): string[] {
+  const custom = [...new Set(items.map((i) => i.list))].filter((l) => !PUJA_LISTS.some((p) => p === l));
+  return [...custom, ...PUJA_LISTS];
+}
+
+export const NO_BAG = 'No bag yet';
+export function groupByBag(items: PujaItem[]): { bag: string; items: PujaItem[] }[] {
+  const bagOf = (item: PujaItem) => item.bag ?? '';
+  const bags = [...new Set(items.map(bagOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [...bags, ''].map((bag) => ({ bag: bag || NO_BAG, items: items.filter((i) => bagOf(i) === bag) })).filter((g) => g.items.length > 0);
 }

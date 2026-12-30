@@ -1,22 +1,23 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronRight, CircleCheck, ListPlus, Sparkles } from 'lucide-react';
+import { ChevronRight, CircleCheck, Link2, ListPlus, Send, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { timingsFor } from './auspicious';
-import { UNASSIGNED, useSchedule } from './context';
+import { UNASSIGNED, shareUrl, useSchedule } from './context';
+import { nudgeText } from './export';
 import { LiveCard } from './LiveCard';
-import { eventFields, progress, type ResolvedTask } from './model';
-import { dayHighlights, daysUntil, isLate } from './planning';
+import { eventFields, progress, taskFields, type ResolvedTask } from './model';
+import { NUDGE_DAYS, dayHighlights, daysUntil, isLate, isWaiting, needsFollowUp, nudgeList, whatsappUrl } from './planning';
 import { TaskRow } from './rows';
-import { WEDDING_DAYS, formatDay, formatRange } from './time';
-import { Btn, ContactLinks, ProgressBar } from './ui';
+import { WEDDING_DAYS, addDays, formatDate as shortDay, formatDay, formatRange } from './time';
+import { isPujaList, type Person } from './types';
+import { Btn, ContactLinks, LinkBtn, ProgressBar } from './ui';
 
 const CEREMONY_DAY = '2027-04-04';
-const shortDay = (d: string) => formatDay(d).replace(/^\w+, /, '');
 
 export type Destination =
   | { view: 'day'; day: string }
   | { view: 'people'; personId: string | null }
-  | { view: 'tasks'; who?: string }
+  | { view: 'tasks'; who?: string; status?: 'waiting' }
   | { view: 'puja' };
 
 function Card({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
@@ -59,6 +60,56 @@ function TaskList({ title, list }: { title: string; list: ResolvedTask[] }) {
   );
 }
 
+function FollowUp({ r }: { r: ResolvedTask }) {
+  const { store, now } = useSchedule();
+  const [busy, setBusy] = useState(false);
+  const save = async (change: { waitingOn?: string; followUpDate: string | null }, message: string) => {
+    const before = taskFields(r.task);
+    const report = (err: unknown) => store.notify(err instanceof Error ? err.message : "Couldn't save.", 'error');
+    setBusy(true);
+    try {
+      const saved = await store.updateTask(r.task.id, r.task.revision, { ...before, ...change });
+      store.notify(message, 'info', () => { store.dismiss(); store.updateTask(saved.id, saved.revision, before).catch(report); });
+    } catch (err) {
+      report(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pb-1.5">
+      <TaskRow r={r} />
+      <div className="flex flex-wrap gap-1 pl-9">
+        <Btn tone="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void save({ followUpDate: addDays(now.date, 3) }, 'Follow-up moved 3 days out')}>Again in 3 days</Btn>
+        <Btn tone="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void save({ waitingOn: '', followUpDate: null }, `No longer waiting on ${r.task.waitingOn}`)}>Heard back</Btn>
+      </div>
+    </div>
+  );
+}
+
+function Nudge({ person, tasks }: { person: Person; tasks: ResolvedTask[] }) {
+  const { store, openEditor } = useSchedule();
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{person.name}</span>
+        <span className="block truncate text-xs text-slate-500">{tasks[0].task.title}{tasks.length > 1 && ` and ${tasks.length - 1} more`}</span>
+      </span>
+      {!person.phone ? (
+        <Btn title={`Add ${person.name}'s phone number to send a WhatsApp reminder`} aria-label={`Add phone for ${person.name}`}
+          onClick={() => openEditor({ kind: 'person', person })}>Add phone</Btn>
+      ) : person.shareToken ? (
+        <span className="ph-no-capture" data-sentry-mask>
+          <LinkBtn href={whatsappUrl(person.phone, nudgeText(person, tasks, shareUrl(person.shareToken)))} label={`Nudge ${person.name} on WhatsApp`}><Send />Nudge</LinkBtn>
+        </span>
+      ) : (
+        <Btn disabled={busy} title="Create a private link to include in the reminder" aria-label={`Create link for ${person.name}`}
+          onClick={() => { setBusy(true); void store.issueLink(person.id).then(() => setBusy(false)); }}><Link2 />Create link</Btn>
+      )}
+    </li>
+  );
+}
+
 export function OverviewView({ go }: { go: (d: Destination) => void }) {
   const { data, tasks, conflicts, days, now, openEditor } = useSchedule();
   const { done, total } = progress(data.tasks);
@@ -68,14 +119,17 @@ export function OverviewView({ go }: { go: (d: Destination) => void }) {
   const unassigned = open.filter((r) => r.task.assigneeIds.length === 0).length;
   const clashes = [...data.events.filter((e) => conflicts.has(e.id)).map((e) => e.date), ...open.filter((r) => conflicts.has(r.task.id)).map((r) => r.date ?? '')].sort();
   const tentative = data.events.filter((e) => e.tentative).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
-  const unconfirmed = data.pujaItems.filter((i) => !i.priestConfirmed).length;
+  const unconfirmed = data.pujaItems.filter((i) => isPujaList(i.list) && !i.priestConfirmed).length;
+  const followUps = open.filter((r) => needsFollowUp(r.task, now)).sort((a, b) => (a.task.followUpDate ?? '').localeCompare(b.task.followUpDate ?? ''));
+  const waiting = open.filter((r) => isWaiting(r.task)).length;
+  const nudges = nudgeList(data.people, tasks, now);
   const unpacked = data.pujaItems.filter((i) => !i.packed).length;
   const busy = new Set([...open.flatMap((r) => r.task.assigneeIds), ...data.events.flatMap((e) => e.assigneeIds), ...data.pujaItems.flatMap((i) => i.ownerId ?? [])]);
   const unlinked = data.people.filter((p) => busy.has(p.id) && !p.shareToken);
   const contacts = data.people.filter((p) => p.keyContact && p.phone);
   const left = daysUntil(CEREMONY_DAY, now);
   const live = WEDDING_DAYS.includes(now.date);
-  const clear = !unassigned && !clashes.length && !tentative.length && !unpacked && !unconfirmed && !unlinked.length;
+  const clear = !waiting && !unassigned && !clashes.length && !tentative.length && !unpacked && !unconfirmed && !unlinked.length;
 
   return (
     <div className="space-y-4">
@@ -99,14 +153,20 @@ export function OverviewView({ go }: { go: (d: Destination) => void }) {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="min-w-0 space-y-4">
           <TaskList title={`Overdue (${late.length})`} list={live ? late.filter((r) => r.date !== now.date || r.startMin === null) : late} />
+          {followUps.length > 0 && (
+            <Card title={`Follow up (${followUps.length})`}>
+              <div className="-mx-2 divide-y divide-slate-100">{followUps.map((r) => <FollowUp key={r.task.id} r={r} />)}</div>
+            </Card>
+          )}
           <Card title="Needs attention">
             {clear ? <p className="flex items-center gap-2 text-sm text-emerald-800"><CircleCheck className="size-4" aria-hidden />Everything is assigned and confirmed.</p> : (
               <ul className="-mx-2 empty:hidden">
                 <Attention count={unassigned} label={unassigned === 1 ? 'Task with no one assigned' : 'Tasks with no one assigned'} onClick={() => go({ view: 'tasks', who: UNASSIGNED })} />
+                <Attention count={waiting} label={waiting === 1 ? 'Task waiting on someone' : 'Tasks waiting on someone'} onClick={() => go({ view: 'tasks', status: 'waiting' })} />
                 <Attention count={clashes.length} label="Double-booked items" onClick={() => go({ view: 'day', day: clashes[0] })} />
                 <Attention count={unlinked.length} label={unlinked.length === 1 ? `${unlinked[0].name} needs a private link` : 'Helpers who need a private link'} onClick={() => go({ view: 'people', personId: unlinked[0].id })} />
                 <Attention count={unconfirmed} label="Puja items to confirm with the priest" onClick={() => go({ view: 'puja' })} />
-                <Attention count={unconfirmed === 0 ? unpacked : 0} label="Puja items left to pack" onClick={() => go({ view: 'puja' })} />
+                <Attention count={unconfirmed === 0 ? unpacked : 0} label="Items left to pack" onClick={() => go({ view: 'puja' })} />
               </ul>
             )}
             {tentative.length > 0 && (
@@ -121,6 +181,12 @@ export function OverviewView({ go }: { go: (d: Destination) => void }) {
               </div>
             )}
           </Card>
+          {nudges.length > 0 && (
+            <Card title="Send a reminder">
+              <p className="-mt-1 mb-3 text-xs text-slate-500">People with tasks overdue or due in the next {NUDGE_DAYS} days. Opens WhatsApp with a message ready to send.</p>
+              <ul className="space-y-2">{nudges.map((n) => <Nudge key={n.person.id} person={n.person} tasks={n.tasks} />)}</ul>
+            </Card>
+          )}
           <TaskList title="Before the trip" list={upcoming} />
           {contacts.length > 0 && (
             <Card title="Key contacts">

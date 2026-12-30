@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PUJA_SEED, SCHEDULE_SEED } from '../server/src/data/scheduleSeed';
-import { MAX_MINUTE, eventTimingError, isValidDate, normalizeTiming, shiftTiming, taskTimingError } from '../server/src/schedule/domain';
+import { MAX_MINUTE, eventTimingError, isValidDate, normalizeTask, normalizeTiming, shiftTiming, taskTimingError } from '../server/src/schedule/domain';
 import { seedId } from '../server/src/schedule/seed';
-import { createTaskSchema, moveSchemaBody, updateEventSchema, updatePersonSchema, updatePujaSchema } from '../server/src/schemas/schedule';
+import { createPujaSchema, createTaskSchema, moveSchemaBody, updateEventSchema, updatePersonSchema, updatePujaSchema } from '../server/src/schemas/schedule';
 
 const id = 'a'.repeat(24);
 const event = { revision: 0, date: '2027-04-03', startMin: 600, endMin: 660, title: 'Haldi', category: 'Ritual', location: '', notes: '', assigneeIds: [] };
@@ -56,4 +56,12 @@ test('new fields are optional and validated', () => {
   assert.ok(!updatePersonSchema.safeParse({ name: 'A', phone: 'call me' }).success);
   assert.ok(updatePujaSchema.safeParse({ ownerId: null }).success);
   assert.ok(!moveSchemaBody.safeParse({ events: [{ id, revision: 0, startMin: 1, endMin: null }], tasks: [] }).success);
+});
+
+test('due dates, follow-ups and custom packing lists', () => {
+  const t = createTaskSchema.parse({ ...task, dueDate: '2027-02-01', waitingOn: '', followUpDate: '2027-01-20' });
+  assert.deepEqual([normalizeTask(t).dueDate, normalizeTask(t).followUpDate], [null, null]);
+  assert.equal(normalizeTask({ ...t, eventId: id }).dueDate, '2027-02-01');
+  assert.ok(taskTimingError({ ...task, eventId: id, dueDate: '2027-02-01', startMin: 1500 }));
+  assert.equal(createPujaSchema.parse({ list: ' Welcome   bags ', item: 'Magnets' }).list, 'Welcome bags');
 });

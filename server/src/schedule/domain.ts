@@ -17,6 +17,7 @@ export interface Timing {
   date: string | null;
   startMin: number | null;
   endMin: number | null;
+  dueDate?: string | null;
 }
 
 export function isValidDate(value: string): boolean {
@@ -38,7 +39,7 @@ export function taskTimingError(t: Timing): string | null {
   }
   if (t.date === null && t.eventId === null) return 'Pick a day before adding a time';
   if (t.startMin < 0 || t.startMin >= MAX_MINUTE) return 'Start time is out of range';
-  if (t.eventId === null && t.startMin >= MINUTES_PER_DAY) return 'Start time must be within the day';
+  if ((t.eventId === null || t.dueDate) && t.startMin >= MINUTES_PER_DAY) return 'Start time must be within the day';
   if (t.endMin === null) return null;
   if (t.endMin > MAX_MINUTE) return 'End time cannot be later than 6:00 AM the next day';
   if (t.endMin <= t.startMin) return 'End time must be after start time';
@@ -64,4 +65,14 @@ export function shiftTiming(
 
 export function personKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** A due date only applies to linked tasks, and a follow-up only while waiting on someone. */
+export function normalizeTask<T extends Timing & { waitingOn?: string; followUpDate?: string | null }>(t: T): T {
+  return {
+    ...t,
+    ...normalizeTiming(t),
+    ...(t.eventId === null && t.dueDate ? { dueDate: null } : {}),
+    ...(t.waitingOn === '' && t.followUpDate ? { followUpDate: null } : {}),
+  };
 }
