@@ -27,7 +27,25 @@ function handle(operation: string, run: (req: Request, res: Response) => Promise
 export const adminScheduleRouter = Router();
 const admin = adminScheduleRouter;
 
-admin.get('/', handle('load', () => service.loadSchedule()));
+admin.get('/', asyncHandler(async (_req, res) => {
+  enrichWideEvent(res, { business: { operation: 'schedule.load' } });
+  res.setHeader('Cache-Control', 'no-store');
+  const { schedule, seed } = await service.loadSchedule();
+  enrichWideEvent(res, { business: seed.skipped
+    ? { seed_skipped: true, seed_marker: seed.marker }
+    : {
+      seed_skipped: false,
+      seed_marker: seed.marker,
+      seed_legacy_events: seed.legacyEvents,
+      seed_people: seed.people,
+      seed_events: seed.events,
+      seed_tasks: seed.tasks,
+      seed_packing: seed.packing,
+      seed_unresolved_people: seed.unresolvedPeople,
+      seed_unresolved_tasks: seed.unresolvedTasks,
+    } });
+  res.json(schedule);
+}));
 
 admin.get('/deleted', handle('deleted', () => service.loadDeleted()));
 

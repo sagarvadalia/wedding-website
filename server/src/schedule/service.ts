@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import * as Sentry from '@sentry/node';
 import { Types } from 'mongoose';
 import ScheduleEvent, { type IScheduleEvent } from '../models/ScheduleEvent.js';
 import ScheduleTask, { type IScheduleTask } from '../models/ScheduleTask.js';
@@ -7,7 +8,7 @@ import PujaItem, { type IPujaItem } from '../models/PujaItem.js';
 import type { CreateEventBody, CreatePujaBody, CreateTaskBody, MoveBody, UpdateEventBody, UpdatePersonBody, UpdatePujaBody, UpdateTaskBody } from '../schemas/schedule.js';
 import { HttpError } from '../utils/errors.js';
 import { MINUTES_PER_DAY, PERSON_COLOR_COUNT, eventTimingError, normalizeTask, personKey, shiftTiming, taskTimingError } from './domain.js';
-import { ensureScheduleSeeded, isDuplicateKey } from './seed.js';
+import { ensureScheduleSeeded, isDuplicateKey, type ScheduleSeedReport } from './seed.js';
 
 type Doc<T> = T & { _id: Types.ObjectId };
 const LIVE = { deletedAt: null };
@@ -85,14 +86,38 @@ async function assertEvent(eventId: string | null): Promise<void> {
   }
 }
 
-export async function loadSchedule() {
-  await ensureScheduleSeeded();
-  const [events, tasks, people, pujaItems] = await Promise.all([
-    ScheduleEvent.find(LIVE).sort({ date: 1, startMin: 1 }).lean(),
-    ScheduleTask.find(LIVE).sort({ createdAt: 1, _id: 1 }).lean(),
-    SchedulePerson.find().sort({ nameKey: 1 }).lean(),
-    PujaItem.find().sort({ sortOrder: 1, _id: 1 }).lean(),
-  ]);
+export async function loadSchedule(): Promise<{ schedule: ReturnType<typeof toSchedule>; seed: ScheduleSeedReport }> {
+  return Sentry.startSpan({ name: 'schedule.load', op: 'function' }, async (span) => {
+    const seed = await ensureScheduleSeeded();
+    const [events, tasks, people, pujaItems] = await Sentry.startSpan({
+      name: 'schedule.load.read',
+      op: 'db.query',
+      attributes: { 'db.system.name': 'mongodb', 'db.operation.name': 'find' },
+    }, () => Promise.all([
+      ScheduleEvent.find(LIVE).sort({ date: 1, startMin: 1 }).lean(),
+      ScheduleTask.find(LIVE).sort({ createdAt: 1, _id: 1 }).lean(),
+      SchedulePerson.find().sort({ nameKey: 1 }).lean(),
+      PujaItem.find().sort({ sortOrder: 1, _id: 1 }).lean(),
+    ]));
+    const schedule = toSchedule(events, tasks, people, pujaItems);
+    span.setAttributes({
+      'schedule.seed.skipped': seed.skipped,
+      'schedule.seed.marker': seed.marker,
+      'schedule.event_count': schedule.events.length,
+      'schedule.task_count': schedule.tasks.length,
+      'schedule.person_count': schedule.people.length,
+      'schedule.packing_count': schedule.pujaItems.length,
+    });
+    return { schedule, seed };
+  });
+}
+
+function toSchedule(
+  events: Doc<IScheduleEvent>[],
+  tasks: Doc<IScheduleTask>[],
+  people: Doc<ISchedulePerson>[],
+  pujaItems: Doc<IPujaItem>[],
+) {
   return {
     events: events.map(toEvent),
     tasks: tasks.map(toTask),
