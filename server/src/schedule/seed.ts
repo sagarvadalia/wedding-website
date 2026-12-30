@@ -1,11 +1,17 @@
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import ScheduleEvent from '../models/ScheduleEvent.js';
+import SchedulePerson from '../models/SchedulePerson.js';
+import ScheduleTask from '../models/ScheduleTask.js';
 import PujaItem from '../models/PujaItem.js';
 import ScheduleSeedMarker from '../models/ScheduleSeedMarker.js';
-import { PUJA_SEED, SCHEDULE_SEED } from '../data/scheduleSeed.js';
+import { PEOPLE_SEED, PUJA_SEED, SCHEDULE_SEED, TASK_SEED } from '../data/scheduleSeed.js';
+import { PERSON_COLOR_COUNT, personKey } from './domain.js';
 
+// v1 seeded events + puja only. v2 adds people, tasks, and event enrichment.
+// IDs still derive from the v1 key so existing event/puja IDs do not change.
 const SEED_KEY = 'schedule-v1';
+const SEED_MARKER = 'schedule-v2';
 
 /** Stable IDs make concurrent or interrupted seed runs idempotent. */
 export function seedId(kind: string, index: number): Types.ObjectId {
@@ -17,52 +23,111 @@ export function isDuplicateKey(err: unknown): boolean {
 }
 
 async function ignoreDuplicates(run: () => Promise<unknown>): Promise<void> {
-  try {
-    await run();
-  } catch (err) {
-    if (!isDuplicateKey(err)) throw err;
-  }
+  try { await run(); } catch (err) { if (!isDuplicateKey(err)) throw err; }
 }
 
 async function runSeed(): Promise<void> {
-  if (await ScheduleSeedMarker.exists({ _id: SEED_KEY })) return;
+  if (await ScheduleSeedMarker.exists({ _id: SEED_MARKER })) return;
 
-  // Leave data alone if it was seeded before markers existed.
+  // People first. Ignore nameKey collisions with hand-added people; the
+  // lookup below resolves keys to whichever ID actually exists.
+  await ignoreDuplicates(() => SchedulePerson.bulkWrite(
+    PEOPLE_SEED.map((person, i) => {
+      const { key: _key, ...fields } = person;
+      return { updateOne: {
+        filter: { _id: seedId('person', i) },
+        update: { $setOnInsert: { ...fields, nameKey: personKey(person.name), color: i % PERSON_COLOR_COUNT, shareToken: null } },
+        upsert: true,
+      } };
+    }), { ordered: false },
+  ));
+  const people = await SchedulePerson.find(
+    { nameKey: { $in: PEOPLE_SEED.map((p) => personKey(p.name)) } }, { _id: 1, nameKey: 1 },
+  ).lean();
+  const personIdByKey = new Map<string, Types.ObjectId>();
+  for (const person of PEOPLE_SEED) {
+    const found = people.find((p) => p.nameKey === personKey(person.name));
+    if (found) personIdByKey.set(person.key, found._id);
+  }
+  const assignees = (keys: string[]): Types.ObjectId[] => keys.flatMap((k) => personIdByKey.get(k) ?? []);
+
+  // If non-seed events exist, don't insert a second copy of the schedule;
+  // tasks still resolve to those events by date + start + title below.
   const eventIds = SCHEDULE_SEED.map((_, i) => seedId('event', i));
-  const pujaIds = PUJA_SEED.map((_, i) => seedId('puja', i));
-  const legacy = (await ScheduleEvent.exists({ _id: { $nin: eventIds } }))
-    ?? (await PujaItem.exists({ _id: { $nin: pujaIds } }));
-
-  if (!legacy) {
+  const legacyEvents = await ScheduleEvent.exists({ _id: { $nin: eventIds } });
+  if (!legacyEvents) {
     await ignoreDuplicates(() => ScheduleEvent.bulkWrite(
-      SCHEDULE_SEED.map((event, i) => ({
-        updateOne: { filter: { _id: seedId('event', i) }, update: { $setOnInsert: event }, upsert: true },
-      })),
-      { ordered: false },
-    ));
-    await ignoreDuplicates(() => PujaItem.bulkWrite(
-      PUJA_SEED.map((item, i) => ({
-        updateOne: {
-          filter: { _id: seedId('puja', i) },
-          update: { $setOnInsert: { ...item, sortOrder: i } },
+      SCHEDULE_SEED.map((event, i) => {
+        const { key: _key, assigneeKeys, ...fields } = event;
+        return { updateOne: {
+          filter: { _id: seedId('event', i) },
+          update: { $setOnInsert: { ...fields, assigneeIds: assignees(assigneeKeys) } },
           upsert: true,
-        },
-      })),
-      { ordered: false },
+        } };
+      }), { ordered: false },
+    ));
+    // v1-seeded events have blank location/notes/assignees: fill only blanks.
+    await ignoreDuplicates(() => ScheduleEvent.bulkWrite(
+      SCHEDULE_SEED.flatMap((event, i) => [
+        { updateOne: { filter: { _id: seedId('event', i), location: '' },
+          update: { $set: { location: event.location, tentative: event.tentative } } } },
+        { updateOne: { filter: { _id: seedId('event', i), notes: '' },
+          update: { $set: { notes: event.notes } } } },
+        { updateOne: { filter: { _id: seedId('event', i), assigneeIds: { $size: 0 } },
+          update: { $set: { assigneeIds: assignees(event.assigneeKeys) } } } },
+      ]), { ordered: false },
     ));
   }
 
-  await ignoreDuplicates(() => ScheduleSeedMarker.updateOne(
-    { _id: SEED_KEY }, { $setOnInsert: { _id: SEED_KEY } }, { upsert: true },
+  const storedEvents = await ScheduleEvent.find({}, { _id: 1, date: 1, startMin: 1, title: 1 }).lean();
+  const eventIdByKey = new Map<string, Types.ObjectId>();
+  SCHEDULE_SEED.forEach((event, i) => {
+    const found = storedEvents.find((e) => e._id.equals(seedId('event', i)))
+      ?? storedEvents.find((e) => e.date === event.date && e.startMin === event.startMin && e.title === event.title);
+    if (found) eventIdByKey.set(event.key, found._id);
+  });
+
+  await ignoreDuplicates(() => ScheduleTask.bulkWrite(
+    TASK_SEED.map((task, i) => {
+      const { key: _key, assigneeKeys, eventKey, ...fields } = task;
+      const eventId = eventKey ? eventIdByKey.get(eventKey) ?? null : null;
+      return { updateOne: {
+        filter: { _id: seedId('task', i) },
+        update: { $setOnInsert: { ...fields, date: eventId ? null : fields.date, assigneeIds: assignees(assigneeKeys), eventId } },
+        upsert: true,
+      } };
+    }), { ordered: false },
+  ));
+
+  const pujaIds = PUJA_SEED.map((_, i) => seedId('puja', i));
+  if (!(await PujaItem.exists({ _id: { $nin: pujaIds } }))) {
+    await ignoreDuplicates(() => PujaItem.bulkWrite(
+      PUJA_SEED.map((item, i) => {
+        const { ownerKey, ...fields } = item;
+        return { updateOne: {
+          filter: { _id: seedId('puja', i) },
+          update: { $setOnInsert: { ...fields, sortOrder: i, ownerId: ownerKey ? personIdByKey.get(ownerKey) ?? null : null } },
+          upsert: true,
+        } };
+      }), { ordered: false },
+    ));
+    await ignoreDuplicates(() => PujaItem.bulkWrite(
+      PUJA_SEED.flatMap((item, i) => (item.ownerKey && personIdByKey.has(item.ownerKey)
+        ? [{ updateOne: { filter: { _id: seedId('puja', i), ownerId: null },
+            update: { $set: { ownerId: personIdByKey.get(item.ownerKey) } } } }]
+        : [])), { ordered: false },
+    ));
+  }
+
+  await ignoreDuplicates(() => ScheduleSeedMarker.bulkWrite(
+    [SEED_KEY, SEED_MARKER].map((id) => ({
+      updateOne: { filter: { _id: id }, update: { $setOnInsert: { _id: id } }, upsert: true },
+    })), { ordered: false },
   ));
 }
 
 let pending: Promise<void> | null = null;
-
 export function ensureScheduleSeeded(): Promise<void> {
-  pending ??= runSeed().catch((err: unknown) => {
-    pending = null;
-    throw err;
-  });
+  pending ??= runSeed().catch((err: unknown) => { pending = null; throw err; });
   return pending;
 }
