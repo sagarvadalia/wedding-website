@@ -544,14 +544,15 @@ export async function sendTravelReminder(guestIds: string[]): Promise<ReminderRe
       continue;
     }
 
-    const text = `Hey ${guest.firstName},\n\nThank you for RSVPing! We're thrilled you're coming.\n\nA friendly reminder: please book your hotel and travel soon. Use our group link to reserve your room:\n\n${TRAVEL_BOOKING_URL}\n\nCan't wait to celebrate with you!`;
+    const text = `Hey ${guest.firstName},\n\nThank you for RSVPing! We're thrilled you're coming.\n\nA friendly reminder: please book your hotel and travel soon. Use our group link to reserve your room:\n\n${TRAVEL_BOOKING_URL}\n\nAlso, send your arrival and departure flight details to Indian Destination Wedding by Wednesday, February 10, so they can book your airport transfer. Use the flight form they gave you, or contact them if you can't find it.\n\nCan't wait to celebrate with you!`;
     const html = buildReminderHtml(
       guest.firstName,
       'Time to book your travel!',
       [
         `Hey ${guest.firstName},`,
         "Thank you for RSVPing! We're thrilled you're coming.",
-        "A friendly reminder: please book your hotel and travel soon. Use our group link to reserve your room."
+        "A friendly reminder: please book your hotel and travel soon. Use our group link to reserve your room.",
+        "Also, send your arrival and departure flight details to Indian Destination Wedding by Wednesday, February 10, so they can book your airport transfer. Use the flight form they gave you, or contact them if you can't find it."
       ],
       'Book your travel',
       TRAVEL_BOOKING_URL,
@@ -562,7 +563,7 @@ export async function sendTravelReminder(guestIds: string[]): Promise<ReminderRe
       await transporter.sendMail({
         from: `"${WEDDING_NAME} Wedding" <${GMAIL_USER.trim()}>`,
         to: normalizedEmail,
-        subject: `Book your travel – ${WEDDING_NAME}`,
+        subject: `Flight details due Feb 10 – ${WEDDING_NAME}`,
         text,
         html,
         attachments: (attachments ?? []).length > 0 ? attachments : undefined

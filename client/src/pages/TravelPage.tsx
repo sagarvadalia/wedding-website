@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { PassportPage, PageHeader, Section } from '@/components/passport/PassportPage';
+import { FlightDeadlineNotice } from '@/components/shared/FlightDeadlineNotice';
 import { NextPageCTA } from '@/components/layout/NextPageCTA';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,7 @@ const travelInfo = [
     title: 'Transportation',
     content: [
       'Resort is 35-45 minutes from the airport',
-      'Airport transfers to and from the resort are handled by Indian Destination Wedding — please arrange yours through them when you book',
+      'Airport transfers to and from the resort are handled by Indian Destination Wedding — send them your flight details by February 10',
       'Taxis and rental cars also available',
     ],
   },
@@ -111,6 +112,8 @@ export function TravelPage() {
       />
 
       <Section>
+        <FlightDeadlineNotice className="mb-8" />
+
         {/* Resort Highlight */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}

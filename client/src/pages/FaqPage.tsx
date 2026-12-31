@@ -32,7 +32,7 @@ const faqs: FAQ[] = [
   {
     category: 'travel',
     question: 'How do I get from the airport to the resort?',
-    answer: 'Airport transfers to and from the resort are handled by Indian Destination Wedding, our travel agency. Please arrange your transfers through them when you book your room at https://www.indiandestinationwedding.com/grace-sagar/.',
+    answer: 'Airport transfers to and from the resort are handled by Indian Destination Wedding, our travel agency. Please send them your arrival and departure flight details by February 10, 2027, using the flight form they gave you. Booking your room does not send them your flights.',
   },
   {
     category: 'accommodation',
