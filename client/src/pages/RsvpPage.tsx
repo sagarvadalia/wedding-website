@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { rsvpApi, type LookupGroupDto, type LookupGuestDto, type EventType, type MailingAddressDto } from '@/lib/api';
 import { useGuest } from '@/contexts/GuestContext';
 import { RSVP_BACKGROUND_PHOTO } from '@/lib/constants';
+import { FlightDeadlineNotice } from '@/components/shared/FlightDeadlineNotice';
 import { OceanBackground } from '@/components/layout/OceanBackground';
 import { HeroSection } from '@/components/home/HeroSection';
 import { Search, Check, X, PartyPopper, Music, HelpCircle, Hotel, ExternalLink, AlertCircle, Eye, Mail, MapPin, Gift, BookOpen, Loader2, Shirt } from 'lucide-react';
@@ -653,6 +654,7 @@ export function RsvpPage() {
                           </a>
                         </Button>
                       </div>
+                      <FlightDeadlineNotice />
                       {guestFormState.length > 1 && (
                         <div className="rounded-lg border border-sand-driftwood/30 bg-sand-light/20 p-4 space-y-3">
                           <div>
@@ -1114,6 +1116,9 @@ export function RsvpPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
               >
+                {guestFormState.some((g) => g.attending !== false) && (
+                  <FlightDeadlineNotice className="mb-6" />
+                )}
                 <RsvpSuccessCard
                   mode="submitted"
                   confirmationEmail={confirmationEmail}
